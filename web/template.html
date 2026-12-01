@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- No network: everything is inline, and this policy blocks any outgoing request. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ColorProof — offline</title>
+<style>
+/*__STYLE__*/
+</style>
+</head>
+<body>
+<header>
+  <h1><span style="background:#00a0e3"></span><span style="background:#e6007e"></span><span style="background:#ffed00"></span><span style="background:#1d1d1b"></span>&nbsp;ColorProof</h1>
+  <div class="sub">Hide a BIP39 seed in the control strip of a colour proof · v<span id="ver"></span> · format v1</div>
+  <div id="netstatus"></div>
+</header>
+
+<main>
+  <nav class="tabs">
+    <button data-tab="encode" class="active">Seed → Proof</button>
+    <button data-tab="decode">Proof → Seed</button>
+    <button data-tab="about">How it works &amp; credits</button>
+  </nav>
+
+  <!-- ===================================================== ENCODE -->
+  <section class="tab active" id="tab-encode">
+    <label for="mnemonic">BIP39 mnemonic <span class="hint">— 12 or 24 English words (4-letter abbreviations accepted)</span></label>
+    <textarea id="mnemonic" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true"></textarea>
+    <button class="small" id="gen12">Random test seed (12)</button>
+    <button class="small" id="gen24">Random test seed (24)</button>
+
+    <div class="row">
+      <div>
+        <label for="pw1">Password layer <span class="hint">— optional, strongly recommended</span></label>
+        <input type="password" id="pw1" autocomplete="new-password">
+      </div>
+      <div>
+        <label for="pw2">Confirm password</label>
+        <input type="password" id="pw2" autocomplete="new-password">
+      </div>
+    </div>
+    <p class="hint">With a password, the proof stores a <b>different but valid</b> mnemonic (a decoy wallet).
+      Only the password + the Job ID printed on the proof give back your real seed.</p>
+
+    <div class="row3">
+      <div>
+        <label for="title">Title on the proof <span class="hint">(optional)</span></label>
+        <input type="text" id="title" placeholder="e.g. Lake Annecy — print 30x40">
+      </div>
+      <div>
+        <label for="decoys">Random decoy patches</label>
+        <input type="number" id="decoys" min="0" max="40" value="6">
+      </div>
+      <div>
+        <label for="image">Picture <span class="hint">(optional, stays local)</span></label>
+        <input type="file" id="image" accept="image/*">
+      </div>
+    </div>
+    <label class="check"><input type="checkbox" id="parity" checked> Parity patch (rebuilds one lost or mistyped patch)</label>
+    <label class="check"><input type="checkbox" id="refs" checked> Reference patches (K100, K50, K25, …) — decoys found on real strips</label>
+
+    <button class="primary" id="btn-encode">Create proof</button>
+    <button class="secondary" id="btn-clear">Clear everything</button>
+    <div class="msg" id="enc-msg"></div>
+  </section>
+
+  <!-- ===================================================== DECODE -->
+  <section class="tab" id="tab-decode">
+    <label for="codes">Patch values <span class="hint">— any order, any layout, decoys included. CMYK (<code>C76 M87 Y92 K7</code>, <code>J</code>/<code>N</code> accepted) or BIP39Colors hex (<code>#7C5809</code>)</span></label>
+    <textarea id="codes" style="min-height:130px" autocomplete="off" spellcheck="false"></textarea>
+    <div class="row">
+      <div>
+        <label for="job">Job ID <span class="hint">— printed at the top of the proof, needed with a password</span></label>
+        <input type="text" id="job" placeholder="3F9A-21C7" autocomplete="off">
+      </div>
+      <div>
+        <label for="pw3">Password <span class="hint">— leave empty if none</span></label>
+        <input type="password" id="pw3" autocomplete="off">
+      </div>
+    </div>
+    <button class="primary" id="btn-decode">Recover seed</button>
+    <button class="secondary" id="btn-clear2">Clear everything</button>
+    <div class="msg" id="dec-msg"></div>
+    <div id="dec-out"></div>
+  </section>
+
+  <!-- ===================================================== ABOUT -->
+  <section class="tab about" id="tab-about">
+    <h3>The idea</h3>
+    <p>A proof print with a colour control strip is a boring, common object. ColorProof turns your seed into the
+      values printed under the patches of that strip, so the backup can stay in plain sight (a drawer, a binder, a wall)
+      while looking like a print shop leftover. The colour itself does not matter: the <b>printed values</b> carry the data.</p>
+    <ol>
+      <li>(Optional) <b>Password layer</b>: the seed entropy is XORed with a key derived by <code>scrypt</code>
+        (N=2<sup>17</sup>, r=8, p=1) from your password and the Job ID. The result is another <i>valid</i> BIP39 mnemonic: a decoy wallet.</li>
+      <li>Each word becomes its 4-digit position in the BIP39 list; digits are cut into 6-digit chunks, each tagged with
+        its position (BIP39Colors scheme). <b>Order no longer matters.</b></li>
+      <li>A <b>parity</b> patch (sum of the chunks) can rebuild one lost or mistyped patch.</li>
+      <li>Each number is written in base 101 as a plausible CMYK value, and mixed with decoy and reference patches.</li>
+    </ol>
+    <h3>Honest threat model</h3>
+    <ul>
+      <li>Without a password this is <b>obfuscation only</b>: anyone who knows ColorProof can decode the strip.</li>
+      <li>With a password, a finder who knows the scheme gets a valid decoy wallet. Your real seed is as strong as your
+        password (scrypt slows guessing but cannot save a weak password). Keep a small amount on the decoy: if it moves, the proof was found.</li>
+      <li>Use this page on an offline computer. Do not photograph the proof with a cloud-synced phone.</li>
+      <li>Test the full restore before you trust a backup, and keep the Job ID readable.</li>
+    </ul>
+    <h3>Credits</h3>
+    <ul>
+      <li><b>BIP39Colors</b> by <b>@EnteroPositivo</b> — the original idea of turning a mnemonic into order-free colour codes.
+        ColorProof reuses its digit scheme and can read its <code>#RRGGBB</code> codes.
+        <br><code>https://github.com/enteropositivo/bip39colors</code></li>
+      <li><b>Ian Coleman's BIP39 tool</b> — the model for a single, self-contained HTML file meant to be used offline.
+        <br><code>https://iancoleman.io/bip39/</code> · <code>https://github.com/iancoleman/bip39</code></li>
+      <li><b>BIP-0039</b> — Marek Palatinus, Pavol Rusnak, Aaron Voisine, Sean Bowe. Official English wordlist (bundled, hash-checked).</li>
+      <li><b>scrypt</b> — Colin Percival (RFC 7914). Pure JavaScript implementation in this file, tested against the RFC vectors.</li>
+    </ul>
+    <p class="hint">Links are shown as text on purpose: this page makes no network request (see the Content-Security-Policy in the source).
+      ColorProof is MIT-licensed. Project: <code>https://github.com/freeouyo/ColorProof</code></p>
+  </section>
+
+  <!-- ===================================================== PREVIEW (printable) -->
+  <div id="preview-wrap">
+    <div class="msg ok" id="proof-info"></div>
+    <button class="primary" id="btn-print">Print / Save as PDF</button>
+    <button class="secondary" id="btn-codes">Show values as text</button>
+    <pre class="result" id="codes-text" style="display:none"></pre>
+    <p class="hint">Print at 100 % on A4, without headers/footers. Then <b>test a full restore</b> from the paper before relying on it.</p>
+    <div id="preview-scroll"><div class="sheet" id="sheet"></div></div>
+  </div>
+</main>
+
+<script>
+/*__WORDLIST__*/
+</script>
+<script>
+/*__CORE__*/
+</script>
+<script>
+/*__APP__*/
+</script>
+</body>
+</html>

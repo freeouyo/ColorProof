@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- No network: everything is inline, and this policy blocks any outgoing request. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ColorProof — offline</title>
+<style>
+:root { --ink: #1d2230; --muted: #5d6475; --line: #d9dce3; --bg: #f4f5f7; --accent: #2b5fd9; --warn: #b3261e; --ok: #1e7b3a; }
+* { box-sizing: border-box; }
+body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); }
+header { background: #fff; border-bottom: 1px solid var(--line); padding: 14px 24px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+header h1 { font-size: 20px; margin: 0; letter-spacing: .5px; }
+header h1 span { display: inline-block; width: 12px; height: 12px; margin-right: 2px; }
+header .sub { color: var(--muted); font-size: 13px; }
+#netstatus { margin-left: auto; font-size: 13px; padding: 4px 10px; border-radius: 12px; }
+#netstatus.online { background: #fde7e5; color: var(--warn); }
+#netstatus.offline { background: #e3f4e8; color: var(--ok); }
+main { max-width: 980px; margin: 0 auto; padding: 20px 24px 60px; }
+nav.tabs { display: flex; gap: 4px; border-bottom: 2px solid var(--accent); }
+nav.tabs button { border: 0; background: #e6e8ee; padding: 9px 18px; font-size: 14px; cursor: pointer; border-radius: 6px 6px 0 0; color: var(--ink); }
+nav.tabs button.active { background: var(--accent); color: #fff; }
+section.tab { display: none; background: #fff; border: 1px solid var(--line); border-top: 0; padding: 22px; }
+section.tab.active { display: block; }
+label { display: block; font-weight: 600; margin: 14px 0 6px; font-size: 14px; }
+.hint { color: var(--muted); font-size: 13px; font-weight: 400; }
+textarea, input[type=text], input[type=password], input[type=number] { width: 100%; padding: 9px 10px; border: 1px solid #c4c8d2; border-radius: 6px; font: 14px/1.4 ui-monospace, "SFMono-Regular", Consolas, monospace; background: #fff; }
+textarea { min-height: 78px; resize: vertical; }
+.row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.row3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; align-items: end; }
+.check { font-weight: 400; display: flex; gap: 8px; align-items: center; margin: 8px 0; }
+button.primary, button.secondary, button.small { border: 0; border-radius: 6px; cursor: pointer; font-size: 14px; }
+button.primary { background: var(--accent); color: #fff; padding: 10px 20px; margin-top: 18px; }
+button.secondary { background: #e6e8ee; color: var(--ink); padding: 10px 16px; margin-top: 18px; }
+button.small { background: #eef0f4; color: var(--ink); padding: 4px 10px; font-size: 12px; margin: 6px 6px 0 0; }
+button:disabled { opacity: .5; cursor: wait; }
+.msg { margin-top: 14px; padding: 10px 12px; border-radius: 6px; font-size: 14px; display: none; white-space: pre-wrap; }
+.msg.err { display: block; background: #fde7e5; color: var(--warn); }
+.msg.info { display: block; background: #e8eefc; color: #1c3f91; }
+.msg.ok { display: block; background: #e3f4e8; color: var(--ok); }
+.result { font: 16px/1.7 ui-monospace, Consolas, monospace; background: #f7f8fa; border: 1px solid var(--line); border-radius: 6px; padding: 12px; margin-top: 10px; word-spacing: 4px; }
+.result .note { font: 13px system-ui, sans-serif; color: var(--muted); display: block; }
+.about h3 { margin-top: 22px; }
+.about li { margin: 4px 0; }
+code { background: #eef0f4; padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+#preview-wrap { margin-top: 22px; display: none; }
+#preview-wrap.show { display: block; }
+#preview-scroll { overflow: auto; background: #8a8f9c; padding: 20px; border-radius: 6px; }
+
+/* ---------------------------------------------------------------- proof sheet (A4) */
+.sheet { position: relative; width: 210mm; height: 297mm; background: #fff; margin: 0 auto; color: #000;
+  font-family: Helvetica, Arial, sans-serif; overflow: hidden; box-shadow: 0 2px 12px rgba(0,0,0,.35); }
+.sheet .trim { position: absolute; left: 14mm; top: 14mm; right: 14mm; bottom: 14mm; }
+.sheet .crop { position: absolute; background: #000; }
+.sheet .reg { position: absolute; width: 4.4mm; height: 4.4mm; }
+.sheet .slug { position: absolute; font-size: 6pt; white-space: pre; }
+.sheet .inner { position: absolute; left: 4mm; right: 4mm; top: 6mm; }
+.sheet h2 { font-size: 13pt; margin: 0 0 4mm; font-weight: 700; }
+.sheet canvas { display: block; width: 100%; aspect-ratio: 3 / 2; border: .25pt solid #777; }
+.sheet .strip-head { display: flex; justify-content: space-between; margin-top: 9mm; font-size: 6pt; }
+.sheet .strip-head b { font-size: 7pt; }
+.sheet .strip { display: grid; grid-template-columns: repeat(12, 1fr); column-gap: 1.4mm; row-gap: 3mm; margin-top: 2mm; }
+.sheet .patch { height: 10mm; border: .2pt solid #888; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.sheet .lbl { font-size: 6.2pt; text-align: center; line-height: 1.25; margin-top: .8mm; }
+.sheet .approve { border: .25pt solid #777; margin-top: 8mm; padding: 3mm; font-size: 6.5pt; line-height: 2.2; }
+
+@page { size: A4; margin: 0; }
+@media print {
+  body { background: #fff; }
+  header, nav, section.tab, #preview-wrap > :not(#preview-scroll) { display: none !important; }
+  main { padding: 0; max-width: none; }
+  #preview-wrap { display: block !important; margin: 0; }
+  #preview-scroll { padding: 0; background: none; overflow: visible; }
+  .sheet { box-shadow: none; margin: 0; }
+}
+
+</style>
+</head>
+<body>
+<header>
+  <h1><span style="background:#00a0e3"></span><span style="background:#e6007e"></span><span style="background:#ffed00"></span><span style="background:#1d1d1b"></span>&nbsp;ColorProof</h1>
+  <div class="sub">Hide a BIP39 seed in the control strip of a colour proof · v<span id="ver"></span> · format v1</div>
+  <div id="netstatus"></div>
+</header>
+
+<main>
+  <nav class="tabs">
+    <button data-tab="encode" class="active">Seed → Proof</button>
+    <button data-tab="decode">Proof → Seed</button>
+    <button data-tab="about">How it works &amp; credits</button>
+  </nav>
+
+  <!-- ===================================================== ENCODE -->
+  <section class="tab active" id="tab-encode">
+    <label for="mnemonic">BIP39 mnemonic <span class="hint">— 12 or 24 English words (4-letter abbreviations accepted)</span></label>
+    <textarea id="mnemonic" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true"></textarea>
+    <button class="small" id="gen12">Random test seed (12)</button>
+    <button class="small" id="gen24">Random test seed (24)</button>
+
+    <div class="row">
+      <div>
+        <label for="pw1">Password layer <span class="hint">— optional, strongly recommended</span></label>
+        <input type="password" id="pw1" autocomplete="new-password">
+      </div>
+      <div>
+        <label for="pw2">Confirm password</label>
+        <input type="password" id="pw2" autocomplete="new-password">
+      </div>
+    </div>
+    <p class="hint">With a password, the proof stores a <b>different but valid</b> mnemonic (a decoy wallet).
+      Only the password + the Job ID printed on the proof give back your real seed.</p>
+
+    <div class="row3">
+      <div>
+        <label for="title">Title on the proof <span class="hint">(optional)</span></label>
+        <input type="text" id="title" placeholder="e.g. Lake Annecy — print 30x40">
+      </div>
+      <div>
+        <label for="decoys">Random decoy patches</label>
+        <input type="number" id="decoys" min="0" max="40" value="6">
+      </div>
+      <div>
+        <label for="image">Picture <span class="hint">(optional, stays local)</span></label>
+        <input type="file" id="image" accept="image/*">
+      </div>
+    </div>
+    <label class="check"><input type="checkbox" id="parity" checked> Parity patch (rebuilds one lost or mistyped patch)</label>
+    <label class="check"><input type="checkbox" id="refs" checked> Reference patches (K100, K50, K25, …) — decoys found on real strips</label>
+
+    <button class="primary" id="btn-encode">Create proof</button>
+    <button class="secondary" id="btn-clear">Clear everything</button>
+    <div class="msg" id="enc-msg"></div>
+  </section>
+
+  <!-- ===================================================== DECODE -->
+  <section class="tab" id="tab-decode">
+    <label for="codes">Patch values <span class="hint">— any order, any layout, decoys included. CMYK (<code>C76 M87 Y92 K7</code>, <code>J</code>/<code>N</code> accepted) or BIP39Colors hex (<code>#7C5809</code>)</span></label>
+    <textarea id="codes" style="min-height:130px" autocomplete="off" spellcheck="false"></textarea>
+    <div class="row">
+      <div>
+        <label for="job">Job ID <span class="hint">— printed at the top of the proof, needed with a password</span></label>
+        <input type="text" id="job" placeholder="3F9A-21C7" autocomplete="off">
+      </div>
+      <div>
+        <label for="pw3">Password <span class="hint">— leave empty if none</span></label>
+        <input type="password" id="pw3" autocomplete="off">
+      </div>
+    </div>
+    <button class="primary" id="btn-decode">Recover seed</button>
+    <button class="secondary" id="btn-clear2">Clear everything</button>
+    <div class="msg" id="dec-msg"></div>
+    <div id="dec-out"></div>
+  </section>
+
+  <!-- ===================================================== ABOUT -->
+  <section class="tab about" id="tab-about">
+    <h3>The idea</h3>
+    <p>A proof print with a colour control strip is a boring, common object. ColorProof turns your seed into the
+      values printed under the patches of that strip, so the backup can stay in plain sight (a drawer, a binder, a wall)
+      while looking like a print shop leftover. The colour itself does not matter: the <b>printed values</b> carry the data.</p>
+    <ol>
+      <li>(Optional) <b>Password layer</b>: the seed entropy is XORed with a key derived by <code>scrypt</code>
+        (N=2<sup>17</sup>, r=8, p=1) from your password and the Job ID. The result is another <i>valid</i> BIP39 mnemonic: a decoy wallet.</li>
+      <li>Each word becomes its 4-digit position in the BIP39 list; digits are cut into 6-digit chunks, each tagged with
+        its position (BIP39Colors scheme). <b>Order no longer matters.</b></li>
+      <li>A <b>parity</b> patch (sum of the chunks) can rebuild one lost or mistyped patch.</li>
+      <li>Each number is written in base 101 as a plausible CMYK value, and mixed with decoy and reference patches.</li>
+    </ol>
+    <h3>Honest threat model</h3>
+    <ul>
+      <li>Without a password this is <b>obfuscation only</b>: anyone who knows ColorProof can decode the strip.</li>
+      <li>With a password, a finder who knows the scheme gets a valid decoy wallet. Your real seed is as strong as your
+        password (scrypt slows guessing but cannot save a weak password). Keep a small amount on the decoy: if it moves, the proof was found.</li>
+      <li>Use this page on an offline computer. Do not photograph the proof with a cloud-synced phone.</li>
+      <li>Test the full restore before you trust a backup, and keep the Job ID readable.</li>
+    </ul>
+    <h3>Credits</h3>
+    <ul>
+      <li><b>BIP39Colors</b> by <b>@EnteroPositivo</b> — the original idea of turning a mnemonic into order-free colour codes.
+        ColorProof reuses its digit scheme and can read its <code>#RRGGBB</code> codes.
+        <br><code>https://github.com/enteropositivo/bip39colors</code></li>
+      <li><b>Ian Coleman's BIP39 tool</b> — the model for a single, self-contained HTML file meant to be used offline.
+        <br><code>https://iancoleman.io/bip39/</code> · <code>https://github.com/iancoleman/bip39</code></li>
+      <li><b>BIP-0039</b> — Marek Palatinus, Pavol Rusnak, Aaron Voisine, Sean Bowe. Official English wordlist (bundled, hash-checked).</li>
+      <li><b>scrypt</b> — Colin Percival (RFC 7914). Pure JavaScript implementation in this file, tested against the RFC vectors.</li>
+    </ul>
+    <p class="hint">Links are shown as text on purpose: this page makes no network request (see the Content-Security-Policy in the source).
+      ColorProof is MIT-licensed. Project: <code>https://github.com/freeouyo/ColorProof</code></p>
+  </section>
+
+  <!-- ===================================================== PREVIEW (printable) -->
+  <div id="preview-wrap">
+    <div class="msg ok" id="proof-info"></div>
+    <button class="primary" id="btn-print">Print / Save as PDF</button>
+    <button class="secondary" id="btn-codes">Show values as text</button>
+    <pre class="result" id="codes-text" style="display:none"></pre>
+    <p class="hint">Print at 100 % on A4, without headers/footers. Then <b>test a full restore</b> from the paper before relying on it.</p>
+    <div id="preview-scroll"><div class="sheet" id="sheet"></div></div>
+  </div>
+</main>
+
+<script>
+const COLORPROOF_WORDLIST = ["abandon","ability","able","about","above","absent","absorb","abstract","absurd","abuse","access","accident","account","accuse","achieve","acid","acoustic","acquire","across","act","action","actor","actress","actual","adapt","add","addict","address","adjust","admit","adult","advance","advice","aerobic","affair","afford","afraid","again","age","agent","agree","ahead","aim","air","airport","aisle","alarm","album","alcohol","alert","alien","all","alley","allow","almost","alone","alpha","already","also","alter","always","amateur","amazing","among","amount","amused","analyst","anchor","ancient","anger","angle","angry","animal","ankle","announce","annual","another","answer","antenna","antique","anxiety","any","apart","apology","appear","apple","approve","april","arch","arctic","area","arena","argue","arm","armed","armor","army","around","arrange","arrest","arrive","arrow","art","artefact","artist","artwork","ask","aspect","assault","asset","assist","assume","asthma","athlete","atom","attack","attend","attitude","attract","auction","audit","august","aunt","author","auto","autumn","average","avocado","avoid","awake","aware","away","awesome","awful","awkward","axis","baby","bachelor","bacon","badge","bag","balance","balcony","ball","bamboo","banana","banner","bar","barely","bargain","barrel","base","basic","basket","battle","beach","bean","beauty","because","become","beef","before","begin","behave","behind","believe","below","belt","bench","benefit","best","betray","better","between","beyond","bicycle","bid","bike","bind","biology","bird","birth","bitter","black","blade","blame","blanket","blast","bleak","bless","blind","blood","blossom","blouse","blue","blur","blush","board","boat","body","boil","bomb","bone","bonus","book","boost","border","boring","borrow","boss","bottom","bounce","box","boy","bracket","brain","brand","brass","brave","bread","breeze","brick","bridge","brief","bright","bring","brisk","broccoli","broken","bronze","broom","brother","brown","brush","bubble","buddy","budget","buffalo","build","bulb","bulk","bullet","bundle","bunker","burden","burger","burst","bus","business","busy","butter","buyer","buzz","cabbage","cabin","cable","cactus","cage","cake","call","calm","camera","camp","can","canal","cancel","candy","cannon","canoe","canvas","canyon","capable","capital","captain","car","carbon","card","cargo","carpet","carry","cart","case","cash","casino","castle","casual","cat","catalog","catch","category","cattle","caught","cause","caution","cave","ceiling","celery","cement","census","century","cereal","certain","chair","chalk","champion","change","chaos","chapter","charge","chase","chat","cheap","check","cheese","chef","cherry","chest","chicken","chief","child","chimney","choice","choose","chronic","chuckle","chunk","churn","cigar","cinnamon","circle","citizen","city","civil","claim","clap","clarify","claw","clay","clean","clerk","clever","click","client","cliff","climb","clinic","clip","clock","clog","close","cloth","cloud","clown","club","clump","cluster","clutch","coach","coast","coconut","code","coffee","coil","coin","collect","color","column","combine","come","comfort","comic","common","company","concert","conduct","confirm","congress","connect","consider","control","convince","cook","cool","copper","copy","coral","core","corn","correct","cost","cotton","couch","country","couple","course","cousin","cover","coyote","crack","cradle","craft","cram","crane","crash","crater","crawl","crazy","cream","credit","creek","crew","cricket","crime","crisp","critic","crop","cross","crouch","crowd","crucial","cruel","cruise","crumble","crunch","crush","cry","crystal","cube","culture","cup","cupboard","curious","current","curtain","curve","cushion","custom","cute","cycle","dad","damage","damp","dance","danger","daring","dash","daughter","dawn","day","deal","debate","debris","decade","december","decide","decline","decorate","decrease","deer","defense","define","defy","degree","delay","deliver","demand","demise","denial","dentist","deny","depart","depend","deposit","depth","deputy","derive","describe","desert","design","desk","despair","destroy","detail","detect","develop","device","devote","diagram","dial","diamond","diary","dice","diesel","diet","differ","digital","dignity","dilemma","dinner","dinosaur","direct","dirt","disagree","discover","disease","dish","dismiss","disorder","display","distance","divert","divide","divorce","dizzy","doctor","document","dog","doll","dolphin","domain","donate","donkey","donor","door","dose","double","dove","draft","dragon","drama","drastic","draw","dream","dress","drift","drill","drink","drip","drive","drop","drum","dry","duck","dumb","dune","during","dust","dutch","duty","dwarf","dynamic","eager","eagle","early","earn","earth","easily","east","easy","echo","ecology","economy","edge","edit","educate","effort","egg","eight","either","elbow","elder","electric","elegant","element","elephant","elevator","elite","else","embark","embody","embrace","emerge","emotion","employ","empower","empty","enable","enact","end","endless","endorse","enemy","energy","enforce","engage","engine","enhance","enjoy","enlist","enough","enrich","enroll","ensure","enter","entire","entry","envelope","episode","equal","equip","era","erase","erode","erosion","error","erupt","escape","essay","essence","estate","eternal","ethics","evidence","evil","evoke","evolve","exact","example","excess","exchange","excite","exclude","excuse","execute","exercise","exhaust","exhibit","exile","exist","exit","exotic","expand","expect","expire","explain","expose","express","extend","extra","eye","eyebrow","fabric","face","faculty","fade","faint","faith","fall","false","fame","family","famous","fan","fancy","fantasy","farm","fashion","fat","fatal","father","fatigue","fault","favorite","feature","february","federal","fee","feed","feel","female","fence","festival","fetch","fever","few","fiber","fiction","field","figure","file","film","filter","final","find","fine","finger","finish","fire","firm","first","fiscal","fish","fit","fitness","fix","flag","flame","flash","flat","flavor","flee","flight","flip","float","flock","floor","flower","fluid","flush","fly","foam","focus","fog","foil","fold","follow","food","foot","force","forest","forget","fork","fortune","forum","forward","fossil","foster","found","fox","fragile","frame","frequent","fresh","friend","fringe","frog","front","frost","frown","frozen","fruit","fuel","fun","funny","furnace","fury","future","gadget","gain","galaxy","gallery","game","gap","garage","garbage","garden","garlic","garment","gas","gasp","gate","gather","gauge","gaze","general","genius","genre","gentle","genuine","gesture","ghost","giant","gift","giggle","ginger","giraffe","girl","give","glad","glance","glare","glass","glide","glimpse","globe","gloom","glory","glove","glow","glue","goat","goddess","gold","good","goose","gorilla","gospel","gossip","govern","gown","grab","grace","grain","grant","grape","grass","gravity","great","green","grid","grief","grit","grocery","group","grow","grunt","guard","guess","guide","guilt","guitar","gun","gym","habit","hair","half","hammer","hamster","hand","happy","harbor","hard","harsh","harvest","hat","have","hawk","hazard","head","health","heart","heavy","hedgehog","height","hello","helmet","help","hen","hero","hidden","high","hill","hint","hip","hire","history","hobby","hockey","hold","hole","holiday","hollow","home","honey","hood","hope","horn","horror","horse","hospital","host","hotel","hour","hover","hub","huge","human","humble","humor","hundred","hungry","hunt","hurdle","hurry","hurt","husband","hybrid","ice","icon","idea","identify","idle","ignore","ill","illegal","illness","image","imitate","immense","immune","impact","impose","improve","impulse","inch","include","income","increase","index","indicate","indoor","industry","infant","inflict","inform","inhale","inherit","initial","inject","injury","inmate","inner","innocent","input","inquiry","insane","insect","inside","inspire","install","intact","interest","into","invest","invite","involve","iron","island","isolate","issue","item","ivory","jacket","jaguar","jar","jazz","jealous","jeans","jelly","jewel","job","join","joke","journey","joy","judge","juice","jump","jungle","junior","junk","just","kangaroo","keen","keep","ketchup","key","kick","kid","kidney","kind","kingdom","kiss","kit","kitchen","kite","kitten","kiwi","knee","knife","knock","know","lab","label","labor","ladder","lady","lake","lamp","language","laptop","large","later","latin","laugh","laundry","lava","law","lawn","lawsuit","layer","lazy","leader","leaf","learn","leave","lecture","left","leg","legal","legend","leisure","lemon","lend","length","lens","leopard","lesson","letter","level","liar","liberty","library","license","life","lift","light","like","limb","limit","link","lion","liquid","list","little","live","lizard","load","loan","lobster","local","lock","logic","lonely","long","loop","lottery","loud","lounge","love","loyal","lucky","luggage","lumber","lunar","lunch","luxury","lyrics","machine","mad","magic","magnet","maid","mail","main","major","make","mammal","man","manage","mandate","mango","mansion","manual","maple","marble","march","margin","marine","market","marriage","mask","mass","master","match","material","math","matrix","matter","maximum","maze","meadow","mean","measure","meat","mechanic","medal","media","melody","melt","member","memory","mention","menu","mercy","merge","merit","merry","mesh","message","metal","method","middle","midnight","milk","million","mimic","mind","minimum","minor","minute","miracle","mirror","misery","miss","mistake","mix","mixed","mixture","mobile","model","modify","mom","moment","monitor","monkey","monster","month","moon","moral","more","morning","mosquito","mother","motion","motor","mountain","mouse","move","movie","much","muffin","mule","multiply","muscle","museum","mushroom","music","must","mutual","myself","mystery","myth","naive","name","napkin","narrow","nasty","nation","nature","near","neck","need","negative","neglect","neither","nephew","nerve","nest","net","network","neutral","never","news","next","nice","night","noble","noise","nominee","noodle","normal","north","nose","notable","note","nothing","notice","novel","now","nuclear","number","nurse","nut","oak","obey","object","oblige","obscure","observe","obtain","obvious","occur","ocean","october","odor","off","offer","office","often","oil","okay","old","olive","olympic","omit","once","one","onion","online","only","open","opera","opinion","oppose","option","orange","orbit","orchard","order","ordinary","organ","orient","original","orphan","ostrich","other","outdoor","outer","output","outside","oval","oven","over","own","owner","oxygen","oyster","ozone","pact","paddle","page","pair","palace","palm","panda","panel","panic","panther","paper","parade","parent","park","parrot","party","pass","patch","path","patient","patrol","pattern","pause","pave","payment","peace","peanut","pear","peasant","pelican","pen","penalty","pencil","people","pepper","perfect","permit","person","pet","phone","photo","phrase","physical","piano","picnic","picture","piece","pig","pigeon","pill","pilot","pink","pioneer","pipe","pistol","pitch","pizza","place","planet","plastic","plate","play","please","pledge","pluck","plug","plunge","poem","poet","point","polar","pole","police","pond","pony","pool","popular","portion","position","possible","post","potato","pottery","poverty","powder","power","practice","praise","predict","prefer","prepare","present","pretty","prevent","price","pride","primary","print","priority","prison","private","prize","problem","process","produce","profit","program","project","promote","proof","property","prosper","protect","proud","provide","public","pudding","pull","pulp","pulse","pumpkin","punch","pupil","puppy","purchase","purity","purpose","purse","push","put","puzzle","pyramid","quality","quantum","quarter","question","quick","quit","quiz","quote","rabbit","raccoon","race","rack","radar","radio","rail","rain","raise","rally","ramp","ranch","random","range","rapid","rare","rate","rather","raven","raw","razor","ready","real","reason","rebel","rebuild","recall","receive","recipe","record","recycle","reduce","reflect","reform","refuse","region","regret","regular","reject","relax","release","relief","rely","remain","remember","remind","remove","render","renew","rent","reopen","repair","repeat","replace","report","require","rescue","resemble","resist","resource","response","result","retire","retreat","return","reunion","reveal","review","reward","rhythm","rib","ribbon","rice","rich","ride","ridge","rifle","right","rigid","ring","riot","ripple","risk","ritual","rival","river","road","roast","robot","robust","rocket","romance","roof","rookie","room","rose","rotate","rough","round","route","royal","rubber","rude","rug","rule","run","runway","rural","sad","saddle","sadness","safe","sail","salad","salmon","salon","salt","salute","same","sample","sand","satisfy","satoshi","sauce","sausage","save","say","scale","scan","scare","scatter","scene","scheme","school","science","scissors","scorpion","scout","scrap","screen","script","scrub","sea","search","season","seat","second","secret","section","security","seed","seek","segment","select","sell","seminar","senior","sense","sentence","series","service","session","settle","setup","seven","shadow","shaft","shallow","share","shed","shell","sheriff","shield","shift","shine","ship","shiver","shock","shoe","shoot","shop","short","shoulder","shove","shrimp","shrug","shuffle","shy","sibling","sick","side","siege","sight","sign","silent","silk","silly","silver","similar","simple","since","sing","siren","sister","situate","six","size","skate","sketch","ski","skill","skin","skirt","skull","slab","slam","sleep","slender","slice","slide","slight","slim","slogan","slot","slow","slush","small","smart","smile","smoke","smooth","snack","snake","snap","sniff","snow","soap","soccer","social","sock","soda","soft","solar","soldier","solid","solution","solve","someone","song","soon","sorry","sort","soul","sound","soup","source","south","space","spare","spatial","spawn","speak","special","speed","spell","spend","sphere","spice","spider","spike","spin","spirit","split","spoil","sponsor","spoon","sport","spot","spray","spread","spring","spy","square","squeeze","squirrel","stable","stadium","staff","stage","stairs","stamp","stand","start","state","stay","steak","steel","stem","step","stereo","stick","still","sting","stock","stomach","stone","stool","story","stove","strategy","street","strike","strong","struggle","student","stuff","stumble","style","subject","submit","subway","success","such","sudden","suffer","sugar","suggest","suit","summer","sun","sunny","sunset","super","supply","supreme","sure","surface","surge","surprise","surround","survey","suspect","sustain","swallow","swamp","swap","swarm","swear","sweet","swift","swim","swing","switch","sword","symbol","symptom","syrup","system","table","tackle","tag","tail","talent","talk","tank","tape","target","task","taste","tattoo","taxi","teach","team","tell","ten","tenant","tennis","tent","term","test","text","thank","that","theme","then","theory","there","they","thing","this","thought","three","thrive","throw","thumb","thunder","ticket","tide","tiger","tilt","timber","time","tiny","tip","tired","tissue","title","toast","tobacco","today","toddler","toe","together","toilet","token","tomato","tomorrow","tone","tongue","tonight","tool","tooth","top","topic","topple","torch","tornado","tortoise","toss","total","tourist","toward","tower","town","toy","track","trade","traffic","tragic","train","transfer","trap","trash","travel","tray","treat","tree","trend","trial","tribe","trick","trigger","trim","trip","trophy","trouble","truck","true","truly","trumpet","trust","truth","try","tube","tuition","tumble","tuna","tunnel","turkey","turn","turtle","twelve","twenty","twice","twin","twist","two","type","typical","ugly","umbrella","unable","unaware","uncle","uncover","under","undo","unfair","unfold","unhappy","uniform","unique","unit","universe","unknown","unlock","until","unusual","unveil","update","upgrade","uphold","upon","upper","upset","urban","urge","usage","use","used","useful","useless","usual","utility","vacant","vacuum","vague","valid","valley","valve","van","vanish","vapor","various","vast","vault","vehicle","velvet","vendor","venture","venue","verb","verify","version","very","vessel","veteran","viable","vibrant","vicious","victory","video","view","village","vintage","violin","virtual","virus","visa","visit","visual","vital","vivid","vocal","voice","void","volcano","volume","vote","voyage","wage","wagon","wait","walk","wall","walnut","want","warfare","warm","warrior","wash","wasp","waste","water","wave","way","wealth","weapon","wear","weasel","weather","web","wedding","weekend","weird","welcome","west","wet","whale","what","wheat","wheel","when","where","whip","whisper","wide","width","wife","wild","will","win","window","wine","wing","wink","winner","winter","wire","wisdom","wise","wish","witness","wolf","woman","wonder","wood","wool","word","work","world","worry","worth","wrap","wreck","wrestle","wrist","write","wrong","yard","year","yellow","you","young","youth","zebra","zero","zone","zoo"];
+</script>
+<script>
+/*
+ * ColorProof core — format v1 (see SPEC.md). Pure JavaScript, no dependency, no network.
+ * Mirrors python/colorproof/codec.py; both are cross-tested.
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory;
+  else root.ColorProofCore = factory;
+}(typeof self !== 'undefined' ? self : this, function (WORDLIST) {
+  'use strict';
+
+  // ------------------------------------------------------------------ SHA-256 / HMAC / PBKDF2 / scrypt
+  const K256 = new Uint32Array([
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2]);
+
+  function sha256(data) {
+    const len = data.length;
+    const bitLenHi = Math.floor(len / 0x20000000), bitLenLo = (len << 3) >>> 0;
+    const padded = new Uint8Array(((len + 9 + 63) >> 6) << 6);
+    padded.set(data); padded[len] = 0x80;
+    const dv = new DataView(padded.buffer);
+    dv.setUint32(padded.length - 8, bitLenHi); dv.setUint32(padded.length - 4, bitLenLo);
+    const h = new Uint32Array([0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+      0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]);
+    const w = new Uint32Array(64);
+    for (let off = 0; off < padded.length; off += 64) {
+      for (let i = 0; i < 16; i++) w[i] = dv.getUint32(off + i * 4);
+      for (let i = 16; i < 64; i++) {
+        const a = w[i - 15], b = w[i - 2];
+        const s0 = ((a >>> 7) | (a << 25)) ^ ((a >>> 18) | (a << 14)) ^ (a >>> 3);
+        const s1 = ((b >>> 17) | (b << 15)) ^ ((b >>> 19) | (b << 13)) ^ (b >>> 10);
+        w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;
+      }
+      let [a, b, c, d, e, f, g, hh] = h;
+      for (let i = 0; i < 64; i++) {
+        const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+        const t1 = (hh + S1 + ((e & f) ^ (~e & g)) + K256[i] + w[i]) | 0;
+        const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+        const t2 = (S0 + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+        hh = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+      }
+      h[0] += a; h[1] += b; h[2] += c; h[3] += d; h[4] += e; h[5] += f; h[6] += g; h[7] += hh;
+    }
+    const out = new Uint8Array(32);
+    const odv = new DataView(out.buffer);
+    for (let i = 0; i < 8; i++) odv.setUint32(i * 4, h[i]);
+    return out;
+  }
+
+  function hmacSha256(key, msg) {
+    if (key.length > 64) key = sha256(key);
+    const k = new Uint8Array(64); k.set(key);
+    const ipad = new Uint8Array(64 + msg.length), opad = new Uint8Array(64 + 32);
+    for (let i = 0; i < 64; i++) { ipad[i] = k[i] ^ 0x36; opad[i] = k[i] ^ 0x5c; }
+    ipad.set(msg, 64);
+    opad.set(sha256(ipad), 64);
+    return sha256(opad);
+  }
+
+  function pbkdf2Sha256(password, salt, iterations, dkLen) {
+    const out = new Uint8Array(dkLen);
+    const block = new Uint8Array(salt.length + 4); block.set(salt);
+    for (let i = 1, pos = 0; pos < dkLen; i++) {
+      block[salt.length] = i >>> 24; block[salt.length + 1] = i >>> 16;
+      block[salt.length + 2] = i >>> 8; block[salt.length + 3] = i;
+      let u = hmacSha256(password, block);
+      const t = u.slice();
+      for (let j = 1; j < iterations; j++) {
+        u = hmacSha256(password, u);
+        for (let x = 0; x < 32; x++) t[x] ^= u[x];
+      }
+      out.set(t.subarray(0, Math.min(32, dkLen - pos)), pos);
+      pos += 32;
+    }
+    return out;
+  }
+
+  function salsa208(B) { // B: Uint32Array(16), in place
+    const x = B.slice();
+    const R = (a, b) => (a << b) | (a >>> (32 - b));
+    for (let i = 0; i < 8; i += 2) {
+      x[4] ^= R(x[0] + x[12], 7); x[8] ^= R(x[4] + x[0], 9);
+      x[12] ^= R(x[8] + x[4], 13); x[0] ^= R(x[12] + x[8], 18);
+      x[9] ^= R(x[5] + x[1], 7); x[13] ^= R(x[9] + x[5], 9);
+      x[1] ^= R(x[13] + x[9], 13); x[5] ^= R(x[1] + x[13], 18);
+      x[14] ^= R(x[10] + x[6], 7); x[2] ^= R(x[14] + x[10], 9);
+      x[6] ^= R(x[2] + x[14], 13); x[10] ^= R(x[6] + x[2], 18);
+      x[3] ^= R(x[15] + x[11], 7); x[7] ^= R(x[3] + x[15], 9);
+      x[11] ^= R(x[7] + x[3], 13); x[15] ^= R(x[11] + x[7], 18);
+      x[1] ^= R(x[0] + x[3], 7); x[2] ^= R(x[1] + x[0], 9);
+      x[3] ^= R(x[2] + x[1], 13); x[0] ^= R(x[3] + x[2], 18);
+      x[6] ^= R(x[5] + x[4], 7); x[7] ^= R(x[6] + x[5], 9);
+      x[4] ^= R(x[7] + x[6], 13); x[5] ^= R(x[4] + x[7], 18);
+      x[11] ^= R(x[10] + x[9], 7); x[8] ^= R(x[11] + x[10], 9);
+      x[9] ^= R(x[8] + x[11], 13); x[10] ^= R(x[9] + x[8], 18);
+      x[12] ^= R(x[15] + x[14], 7); x[13] ^= R(x[12] + x[15], 9);
+      x[14] ^= R(x[13] + x[12], 13); x[15] ^= R(x[14] + x[13], 18);
+    }
+    for (let i = 0; i < 16; i++) B[i] = (B[i] + x[i]) | 0;
+  }
+
+  function blockMix(B, Y, r) { // B, Y: Uint32Array(32r)
+    const X = B.slice((2 * r - 1) * 16, 2 * r * 16);
+    for (let i = 0; i < 2 * r; i++) {
+      for (let j = 0; j < 16; j++) X[j] ^= B[i * 16 + j];
+      salsa208(X);
+      Y.set(X, (i & 1) ? (r + (i >> 1)) * 16 : (i >> 1) * 16);
+    }
+    B.set(Y);
+  }
+
+  function scrypt(password, salt, N, r, p, dkLen) {
+    const blockWords = 32 * r;
+    const B = pbkdf2Sha256(password, salt, 1, p * 128 * r);
+    const V = new Uint32Array(blockWords * N), X = new Uint32Array(blockWords), Y = new Uint32Array(blockWords);
+    const dv = new DataView(B.buffer);
+    for (let k = 0; k < p; k++) {
+      const off = k * 128 * r;
+      for (let i = 0; i < blockWords; i++) X[i] = dv.getUint32(off + i * 4, true);
+      for (let i = 0; i < N; i++) { V.set(X, i * blockWords); blockMix(X, Y, r); }
+      for (let i = 0; i < N; i++) {
+        const j = X[(2 * r - 1) * 16] & (N - 1);
+        for (let t = 0; t < blockWords; t++) X[t] ^= V[j * blockWords + t];
+        blockMix(X, Y, r);
+      }
+      for (let i = 0; i < blockWords; i++) dv.setUint32(off + i * 4, X[i], true);
+    }
+    return pbkdf2Sha256(password, B, 1, dkLen);
+  }
+
+  const utf8 = (s) => new TextEncoder().encode(s);
+  const toHex = (b) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+
+  // ------------------------------------------------------------------ BIP39
+  const WORDLIST_SHA256 = '2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda';
+  if (!Array.isArray(WORDLIST) || WORDLIST.length !== 2048 ||
+      toHex(sha256(utf8(WORDLIST.join('\n') + '\n'))) !== WORDLIST_SHA256) {
+    throw new Error('BIP39 wordlist missing or corrupted');
+  }
+  const INDEX = new Map(WORDLIST.map((w, i) => [w, i]));
+  const PREFIX4 = new Map(WORDLIST.map((w, i) => [w.slice(0, 4), i]));
+
+  class ColorProofError extends Error {}
+
+  function normalizeWords(text) {
+    return String(text).replace(/[,;]/g, ' ').toLowerCase().split(/\s+/).filter(Boolean).map((tok) => {
+      if (INDEX.has(tok)) return tok;
+      if (tok.length >= 4 && PREFIX4.has(tok.slice(0, 4))) {
+        const w = WORDLIST[PREFIX4.get(tok.slice(0, 4))];
+        if (w.startsWith(tok)) return w;
+      }
+      throw new ColorProofError(`'${tok}' is not a BIP39 English word`);
+    });
+  }
+
+  function mnemonicToEntropy(words) {
+    const n = words.length;
+    if (n !== 12 && n !== 24) throw new ColorProofError(`Mnemonic must have 12 or 24 words (got ${n})`);
+    let bits = '';
+    for (const w of words) {
+      if (!INDEX.has(w)) throw new ColorProofError(`'${w}' is not a BIP39 English word`);
+      bits += INDEX.get(w).toString(2).padStart(11, '0');
+    }
+    const csLen = n / 3;
+    const ent = new Uint8Array((bits.length - csLen) / 8);
+    for (let i = 0; i < ent.length; i++) ent[i] = parseInt(bits.slice(i * 8, i * 8 + 8), 2);
+    const expected = sha256(ent)[0].toString(2).padStart(8, '0').slice(0, csLen);
+    if (bits.slice(-csLen) !== expected) throw new ColorProofError('Invalid BIP39 checksum (a word is wrong or misplaced)');
+    return ent;
+  }
+
+  function entropyToMnemonic(ent) {
+    if (ent.length !== 16 && ent.length !== 32) throw new ColorProofError('Entropy must be 16 or 32 bytes');
+    let bits = Array.from(ent, (b) => b.toString(2).padStart(8, '0')).join('');
+    bits += sha256(ent)[0].toString(2).padStart(8, '0').slice(0, ent.length / 4);
+    const out = [];
+    for (let i = 0; i < bits.length; i += 11) out.push(WORDLIST[parseInt(bits.slice(i, i + 11), 2)]);
+    return out;
+  }
+
+  function isValid(words) { try { mnemonicToEntropy(words); return true; } catch (e) { return false; } }
+
+  // ------------------------------------------------------------------ randomness
+  function randomBytes(n) { const b = new Uint8Array(n); globalThis.crypto.getRandomValues(b); return b; }
+  function randBelow(n) { // unbiased, n <= 2^32
+    const lim = Math.floor(0x100000000 / n) * n;
+    const buf = new Uint32Array(1);
+    for (;;) { globalThis.crypto.getRandomValues(buf); if (buf[0] < lim) return buf[0] % n; }
+  }
+  function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = randBelow(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+  // ------------------------------------------------------------------ format v1
+  const CMYK_BASE = 101, CODE_SPACE = 101 ** 4, PAYLOAD_MOD = 1e6, DECOY_MIN = 17e6;
+  const SCRYPT = { N: 1 << 17, r: 8, p: 1 };
+  const SALT_PREFIX = 'ColorProof-v1:';
+  const MAX_COMBINATIONS = 4096;
+  const REFERENCE_PATCHES = [[0, 0, 0, 100], [0, 0, 0, 50], [0, 0, 0, 25], [100, 100, 100, 100], [40, 40, 40, 100]];
+
+  function layout(nWords) {
+    if (nWords === 12) return { data: [0, 2, 4, 6, 8, 10, 12, 14], parity: 15 };
+    if (nWords === 24) return { data: Array.from({ length: 16 }, (_, i) => i), parity: 16 };
+    throw new ColorProofError('Only 12 and 24 word mnemonics are supported');
+  }
+
+  function newJobId() { return toHex(randomBytes(4)).toUpperCase(); }
+  function normalizeJobId(job) {
+    const j = String(job || '').replace(/[^0-9a-f]/gi, '').toUpperCase();
+    if (j.length !== 8) throw new ColorProofError('Job ID must contain 8 hexadecimal characters, e.g. 3F9A-21C7');
+    return j;
+  }
+  function formatJobId(job) { const j = normalizeJobId(job); return `${j.slice(0, 4)}-${j.slice(4)}`; }
+
+  function deriveKey(password, jobId, length) {
+    return scrypt(utf8(password.normalize('NFKD')), utf8(SALT_PREFIX + normalizeJobId(jobId)),
+      SCRYPT.N, SCRYPT.r, SCRYPT.p, length);
+  }
+
+  function applyPassword(words, password, jobId) {
+    if (!password) return words.slice();
+    const ent = mnemonicToEntropy(words);
+    const key = deriveKey(password, jobId, ent.length);
+    return entropyToMnemonic(ent.map((b, i) => b ^ key[i]));
+  }
+
+  function wordsToCodes(words) {
+    const { data } = layout(words.length);
+    const digits = words.map((w) => String(INDEX.get(w) + 1).padStart(4, '0')).join('');
+    return data.map((p, i) => p * PAYLOAD_MOD + parseInt(digits.slice(i * 6, i * 6 + 6), 10));
+  }
+
+  function parityCode(codes, nWords) {
+    return layout(nWords).parity * PAYLOAD_MOD + codes.reduce((s, c) => s + (c % PAYLOAD_MOD), 0) % PAYLOAD_MOD;
+  }
+
+  function chunksToWords(chunks) {
+    const digits = chunks.map((c) => String(c).padStart(6, '0')).join('');
+    const out = [];
+    for (let i = 0; i < digits.length; i += 4) {
+      const idx = parseInt(digits.slice(i, i + 4), 10);
+      if (idx < 1 || idx > 2048) return null;
+      out.push(WORDLIST[idx - 1]);
+    }
+    return out;
+  }
+
+  function codeToCmyk(n) {
+    if (!(n >= 0 && n < CODE_SPACE)) throw new ColorProofError('Code out of range');
+    return [Math.floor(n / CMYK_BASE ** 2) % CMYK_BASE, Math.floor(n / CMYK_BASE) % CMYK_BASE,
+      n % CMYK_BASE, Math.floor(n / CMYK_BASE ** 3)];
+  }
+  function cmykToCode(c, m, y, k) {
+    for (const v of [c, m, y, k]) if (!(v >= 0 && v <= 100)) throw new ColorProofError('CMYK values must be between 0 and 100');
+    return ((k * CMYK_BASE + c) * CMYK_BASE + m) * CMYK_BASE + y;
+  }
+  const cmykLabel = ([c, m, y, k]) => `C${c} M${m} Y${y} K${k}`;
+  const codeToHex = (n) => '#' + n.toString(16).toUpperCase().padStart(6, '0');
+  // Approximate on-screen colour (the printed values are what matter, not the colour)
+  function cmykToRgb([c, m, y, k]) {
+    return [c, m, y].map((v) => Math.round(255 * (1 - v / 100) * (1 - k / 100)));
+  }
+
+  function encode(mnemonic, opts = {}) {
+    const password = opts.password || '';
+    const decoys = opts.decoys === undefined ? 6 : opts.decoys;
+    const words = normalizeWords(mnemonic);
+    mnemonicToEntropy(words);
+    const jobId = opts.jobId ? normalizeJobId(opts.jobId) : newJobId();
+    const printed = applyPassword(words, password, jobId);
+    const codes = wordsToCodes(printed);
+    const patches = codes.map((c) => ({ cmyk: codeToCmyk(c), kind: 'data' }));
+    if (opts.parity !== false) patches.push({ cmyk: codeToCmyk(parityCode(codes, words.length)), kind: 'parity' });
+    if (opts.references !== false) REFERENCE_PATCHES.forEach((p) => patches.push({ cmyk: p.slice(), kind: 'decoy' }));
+    for (let i = 0; i < decoys; i++) patches.push({ cmyk: codeToCmyk(DECOY_MIN + randBelow(CODE_SPACE - DECOY_MIN)), kind: 'decoy' });
+    shuffle(patches);
+    patches.forEach((p) => { p.label = cmykLabel(p.cmyk); });
+    const proof = { jobId, nWords: words.length, protected: !!password, patches, hexCodes: codes.map(codeToHex) };
+
+    const check = decode(patches.map((p) => p.label).join(' '), { password, jobId });
+    if (check.length !== 1 || check[0].words.join(' ') !== words.join(' ')) {
+      throw new ColorProofError('Internal self-check failed — nothing was produced');
+    }
+    return proof;
+  }
+
+  const CMYK_RE = /C\s*[:=]?\s*(\d{1,3})\s*%?[\s,;/]*M\s*[:=]?\s*(\d{1,3})\s*%?[\s,;/]*[YJ]\s*[:=]?\s*(\d{1,3})\s*%?[\s,;/]*[KN]\s*[:=]?\s*(\d{1,3})\s*%?/gi;
+  const HEX_RE = /#([0-9A-Fa-f]{6})\b/g;
+
+  function parseCodes(text) {
+    const codes = [];
+    for (const m of text.matchAll(CMYK_RE)) codes.push(cmykToCode(+m[1], +m[2], +m[3], +m[4]));
+    const rest = text.replace(CMYK_RE, ' ');
+    for (const m of rest.matchAll(HEX_RE)) codes.push(parseInt(m[1], 16));
+    return codes;
+  }
+
+  function* product(lists) {
+    if (!lists.length) { yield []; return; }
+    const [head, ...tail] = lists;
+    for (const h of head) for (const t of product(tail)) yield [h, ...t];
+  }
+
+  function candidates(codes, nWords) {
+    const { data, parity } = layout(nWords);
+    const buckets = new Map();
+    for (const c of codes) {
+      const p = Math.floor(c / PAYLOAD_MOD);
+      if (!buckets.has(p)) buckets.set(p, new Set());
+      buckets.get(p).add(c % PAYLOAD_MOD);
+    }
+    if (nWords === 12 && [1, 3, 5, 7, 9, 11, 13].some((p) => buckets.has(p))) return [];
+    const parities = [...(buckets.get(parity) || [])].sort((a, b) => a - b);
+    const missing = data.filter((p) => !buckets.has(p));
+    if (missing.length > 1 || (missing.length && !parities.length)) return [];
+    const present = data.map((p) => (buckets.has(p) ? [...buckets.get(p)].sort((a, b) => a - b) : [null]));
+    const out = [];
+    let n = 0;
+    for (const combo of product(present)) {
+      if (n++ >= MAX_COMBINATIONS) break;
+      if (missing.length) {
+        const i = data.indexOf(missing[0]);
+        const known = combo.reduce((s, c) => s + (c || 0), 0);
+        for (const par of parities) {
+          const filled = combo.slice();
+          filled[i] = (((par - known) % PAYLOAD_MOD) + PAYLOAD_MOD) % PAYLOAD_MOD;
+          out.push([filled, 'recovered', `patch #${missing[0]} rebuilt from parity`]);
+        }
+        continue;
+      }
+      const total = combo.reduce((s, c) => s + c, 0) % PAYLOAD_MOD;
+      if (!parities.length) out.push([combo, 'absent', '']);
+      else if (parities.includes(total)) out.push([combo, 'ok', '']);
+      else {
+        out.push([combo, 'mismatch', 'parity mismatch']);
+        for (let i = 0; i < combo.length; i++) {
+          for (const par of parities) {
+            const fixed = combo.slice();
+            fixed[i] = (((par - (total - combo[i])) % PAYLOAD_MOD) + PAYLOAD_MOD) % PAYLOAD_MOD;
+            out.push([fixed, 'corrected', `patch #${data[i]} looked wrong and was corrected from parity`]);
+          }
+        }
+      }
+    }
+    return out;
+  }
+
+  function decode(textOrCodes, opts = {}) {
+    const codes = typeof textOrCodes === 'string' ? parseCodes(textOrCodes) : textOrCodes.slice();
+    const password = opts.password || '';
+    if (password && !opts.jobId) throw new ColorProofError('The Job ID printed on the proof is required with a password');
+    const found = new Map();
+    for (const nWords of [24, 12]) {
+      for (const [chunks, status, note] of candidates(codes, nWords)) {
+        const words = chunksToWords(chunks);
+        if (!words || !isValid(words)) continue;
+        const finalWords = password ? applyPassword(words, password, opts.jobId) : words;
+        const key = finalWords.join(' ');
+        if (!found.has(key)) found.set(key, { words: finalWords, printedWords: words, parity: status, note, mnemonic: key });
+      }
+    }
+    const results = [...found.values()];
+    const clean = results.filter((r) => r.parity === 'ok' || r.parity === 'absent');
+    return clean.length ? clean : results;
+  }
+
+  function generateMnemonic(nWords) {
+    return entropyToMnemonic(randomBytes(nWords === 24 ? 32 : 16)).join(' ');
+  }
+
+  return {
+    VERSION: '1.0.0', ColorProofError,
+    sha256, hmacSha256, pbkdf2Sha256, scrypt, toHex, utf8,
+    normalizeWords, mnemonicToEntropy, entropyToMnemonic, isValid, generateMnemonic,
+    newJobId, normalizeJobId, formatJobId, deriveKey, applyPassword,
+    wordsToCodes, parityCode, chunksToWords, codeToCmyk, cmykToCode, cmykLabel, codeToHex, cmykToRgb,
+    encode, decode, parseCodes, REFERENCE_PATCHES,
+  };
+}));
+
+</script>
+<script>
+(function () {
+  'use strict';
+  const CP = ColorProofCore(COLORPROOF_WORDLIST);
+  const $ = (id) => document.getElementById(id);
+  const PROFILES = ['ISO Coated v2 300% (ECI)', 'PSO Coated v3', 'FOGRA39L', 'ISO Uncoated'];
+  let userImage = null;
+  let lastProof = null;
+
+  $('ver').textContent = CP.VERSION;
+
+  // -------------------------------------------------------------- network indicator (passive)
+  function netStatus() {
+    const el = $('netstatus');
+    if (navigator.onLine) { el.className = 'online'; el.textContent = 'Network detected — use an offline computer for real seeds'; }
+    else { el.className = 'offline'; el.textContent = 'Offline'; }
+  }
+  window.addEventListener('online', netStatus);
+  window.addEventListener('offline', netStatus);
+  netStatus();
+
+  // -------------------------------------------------------------- tabs
+  document.querySelectorAll('nav.tabs button').forEach((b) => b.addEventListener('click', () => {
+    document.querySelectorAll('nav.tabs button').forEach((x) => x.classList.toggle('active', x === b));
+    document.querySelectorAll('section.tab').forEach((s) => s.classList.toggle('active', s.id === 'tab-' + b.dataset.tab));
+  }));
+
+  function msg(id, text, kind) { const el = $(id); el.textContent = text; el.className = 'msg ' + (text ? kind : ''); }
+  const defer = (fn) => new Promise((res, rej) => setTimeout(() => { try { res(fn()); } catch (e) { rej(e); } }, 30));
+
+  // -------------------------------------------------------------- picture
+  $('image').addEventListener('change', (e) => {
+    const f = e.target.files[0];
+    if (!f) { userImage = null; return; }
+    const url = URL.createObjectURL(f);
+    const img = new Image();
+    img.onload = () => { userImage = img; };
+    img.onerror = () => { userImage = null; msg('enc-msg', 'This picture could not be read.', 'err'); };
+    img.src = url;
+  });
+
+  function hsv(h, s, v) {
+    h = ((h % 1) + 1) % 1; s = Math.max(0, Math.min(1, s)); v = Math.max(0, Math.min(1, v));
+    const i = Math.floor(h * 6), f = h * 6 - i, p = v * (1 - s), q = v * (1 - f * s), t = v * (1 - (1 - f) * s);
+    const [r, g, b] = [[v, t, p], [q, v, p], [p, v, t], [p, q, v], [t, p, v], [v, p, q]][i % 6];
+    return `rgb(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)})`;
+  }
+  const rnd = () => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] / 4294967296; };
+
+  function drawLandscape(ctx, W, H) {
+    const hue = rnd();
+    const sky = ctx.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, hsv(hue + 0.55, 0.45, 0.55)); sky.addColorStop(1, hsv(hue + 0.08, 0.35, 0.98));
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+    const sx = (0.2 + 0.6 * rnd()) * W, sy = (0.2 + 0.2 * rnd()) * H, sr = H * 0.09;
+    const sun = ctx.createRadialGradient(sx, sy, sr * 0.6, sx, sy, sr * 1.4);
+    sun.addColorStop(0, hsv(hue + 0.1, 0.25, 1)); sun.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = sun; ctx.fillRect(0, 0, W, H);
+    const layers = 4 + Math.floor(rnd() * 3);
+    for (let i = 0; i < layers; i++) {
+      const t = (i + 1) / layers, base = H * (0.45 + 0.42 * t);
+      const waves = [0, 1, 2].map(() => [0.5 + 3 * rnd(), 6.28 * rnd(), 0.02 + 0.05 * rnd()]);
+      ctx.beginPath(); ctx.moveTo(0, H);
+      for (let x = 0; x <= W + 10; x += 10) {
+        ctx.lineTo(x, base - waves.reduce((s, [f, p, a]) => s + a * H * Math.sin(x / W * f * 6.28 + p), 0));
+      }
+      ctx.lineTo(W, H); ctx.closePath();
+      ctx.fillStyle = hsv(hue + 0.3 + 0.05 * i, 0.35 + 0.1 * t, 0.85 - 0.55 * t); ctx.fill();
+    }
+  }
+
+  function drawCover(ctx, img, W, H) {
+    const s = Math.max(W / img.naturalWidth, H / img.naturalHeight);
+    const w = img.naturalWidth * s, h = img.naturalHeight * s;
+    ctx.drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
+  }
+
+  // -------------------------------------------------------------- sheet rendering
+  function el(tag, cls, style, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (style) Object.assign(e.style, style);
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+
+  function renderSheet(proof, title) {
+    const sheet = $('sheet');
+    sheet.replaceChildren();
+    const T = 14, L = 6, G = 2; // trim (mm), crop mark length, gap
+    const marks = [];
+    for (const [x, y, dx, dy] of [[T, T, -1, -1], [210 - T, T, 1, -1], [T, 297 - T, -1, 1], [210 - T, 297 - T, 1, 1]]) {
+      const hx = dx < 0 ? x - G - L : x + G, vy = dy < 0 ? y - G - L : y + G;
+      marks.push({ left: hx + 'mm', top: (y - 0.05) + 'mm', width: L + 'mm', height: '0.1mm' });
+      marks.push({ left: (x - 0.05) + 'mm', top: vy + 'mm', width: '0.1mm', height: L + 'mm' });
+    }
+    marks.forEach((m) => sheet.appendChild(el('div', 'crop', m)));
+    const regSvg = '<svg viewBox="0 0 44 44" width="100%" height="100%"><circle cx="22" cy="22" r="13" fill="none" stroke="#000" stroke-width="1"/><path d="M0 22H44M22 0V44" stroke="#000" stroke-width="1"/></svg>';
+    for (const [x, y] of [[105, T - 9], [105, 297 - T + 9], [T - 6, 148.5], [210 - T + 6, 148.5]]) {
+      const r = el('div', 'reg', { left: (x - 2.2) + 'mm', top: (y - 2.2) + 'mm' });
+      r.innerHTML = regSvg; sheet.appendChild(r);
+    }
+    const now = new Date();
+    const stamp = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0') +
+      ' ' + String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+    const profile = PROFILES[parseInt(proof.jobId, 16) % PROFILES.length];
+    sheet.appendChild(el('div', 'slug', { left: (T + 10) + 'mm', top: (T - 4.5) + 'mm' },
+      `COLOUR PROOF   ·   Job ${CP.formatJobId(proof.jobId)}   ·   ${profile}   ·   ${stamp}   ·   1/1`));
+    sheet.appendChild(el('div', 'slug', { right: (T + 10) + 'mm', top: (297 - T + 1.5) + 'mm' },
+      'Control strip CS-3   ·   Tolerance dE00 < 3.0   ·   Viewing D50'));
+
+    const trim = el('div', 'trim'); const inner = el('div', 'inner'); trim.appendChild(inner); sheet.appendChild(trim);
+    if (title) inner.appendChild(el('h2', null, null, title));
+    const cv = el('canvas'); cv.width = 1800; cv.height = 1200; inner.appendChild(cv);
+    const ctx = cv.getContext('2d');
+    if (userImage) drawCover(ctx, userImage, 1800, 1200); else drawLandscape(ctx, 1800, 1200);
+
+    const head = el('div', 'strip-head');
+    head.appendChild(el('b', null, null, 'CONTROL STRIP'));
+    head.appendChild(el('span', null, null, `${proof.patches.length} patches   ·   values in %`));
+    inner.appendChild(head);
+    const strip = el('div', 'strip');
+    for (const p of proof.patches) {
+      const cell = el('div');
+      const [r, g, b] = CP.cmykToRgb(p.cmyk);
+      cell.appendChild(el('div', 'patch', { background: `rgb(${r},${g},${b})` }));
+      const [c, m, y, k] = p.cmyk;
+      const lbl = el('div', 'lbl');
+      lbl.appendChild(document.createTextNode(`C${c} M${m}`)); lbl.appendChild(el('br'));
+      lbl.appendChild(document.createTextNode(`Y${y} K${k}`));
+      cell.appendChild(lbl); strip.appendChild(cell);
+    }
+    inner.appendChild(strip);
+    const ap = el('div', 'approve');
+    ap.appendChild(document.createTextNode('Approved for print   [  ] as is     [  ] with corrections')); ap.appendChild(el('br'));
+    ap.appendChild(document.createTextNode('Date: ____________      Signature: ______________________________'));
+    inner.appendChild(ap);
+  }
+
+  // -------------------------------------------------------------- actions
+  $('gen12').addEventListener('click', () => { $('mnemonic').value = CP.generateMnemonic(12); });
+  $('gen24').addEventListener('click', () => { $('mnemonic').value = CP.generateMnemonic(24); });
+
+  $('btn-encode').addEventListener('click', async () => {
+    msg('enc-msg', '', '');
+    const pw = $('pw1').value;
+    if (pw !== $('pw2').value) { msg('enc-msg', 'Passwords do not match.', 'err'); return; }
+    const decoys = Math.max(0, Math.min(40, parseInt($('decoys').value, 10) || 0));
+    $('btn-encode').disabled = true;
+    msg('enc-msg', pw ? 'Deriving key with scrypt (a few seconds)…' : 'Checking…', 'info');
+    try {
+      const proof = await defer(() => CP.encode($('mnemonic').value, {
+        password: pw, decoys, parity: $('parity').checked, references: $('refs').checked }));
+      lastProof = proof;
+      renderSheet(proof, $('title').value.trim());
+      msg('enc-msg', '', '');
+      $('proof-info').textContent = `Proof ready · Job ID ${CP.formatJobId(proof.jobId)} · ${proof.nWords} words · ${proof.patches.length} patches` +
+        (proof.protected ? ' · password layer ON: without the password this proof opens a different, valid decoy wallet.' : ' · no password: obfuscation only.');
+      $('codes-text').style.display = 'none';
+      $('preview-wrap').classList.add('show');
+      $('preview-wrap').scrollIntoView({ behavior: 'smooth' });
+    } catch (e) {
+      msg('enc-msg', e.message || String(e), 'err');
+    } finally { $('btn-encode').disabled = false; }
+  });
+
+  $('btn-print').addEventListener('click', () => window.print());
+  $('btn-codes').addEventListener('click', () => {
+    if (!lastProof) return;
+    const box = $('codes-text');
+    box.textContent = 'Job ' + CP.formatJobId(lastProof.jobId) + '\n' + lastProof.patches.map((p, i) => `${String(i + 1).padStart(2)}. ${p.label}`).join('\n');
+    box.style.display = box.style.display === 'none' ? 'block' : 'none';
+  });
+
+  $('btn-decode').addEventListener('click', async () => {
+    msg('dec-msg', '', ''); $('dec-out').replaceChildren();
+    const text = $('codes').value, pw = $('pw3').value, job = $('job').value.trim();
+    $('btn-decode').disabled = true;
+    try {
+      const n = CP.parseCodes(text).length;
+      if (!n) throw new Error('No CMYK or #RRGGBB value found.');
+      if (pw && !job) throw new Error('With a password, the Job ID printed on the proof is required.');
+      msg('dec-msg', `${n} values read${pw ? ' · deriving key…' : ''}`, 'info');
+      const results = await defer(() => CP.decode(text, { password: pw, jobId: job || undefined }));
+      if (!results.length) throw new Error('No valid BIP39 mnemonic found. Check the values: one missing patch can only be rebuilt if the parity patch is present.');
+      msg('dec-msg', results.length > 1 ? `${results.length} possible mnemonics — check each against your wallet.`
+        : `Mnemonic recovered (${results[0].words.length} words${pw ? ', password layer removed' : ''}).`, results.length > 1 ? 'info' : 'ok');
+      for (const r of results) {
+        const box = el('div', 'result', null, r.mnemonic);
+        if (r.note) box.appendChild(el('span', 'note', null, r.note));
+        $('dec-out').appendChild(box);
+      }
+    } catch (e) {
+      msg('dec-msg', e.message || String(e), 'err');
+    } finally { $('btn-decode').disabled = false; }
+  });
+
+  function clearAll() {
+    ['mnemonic', 'pw1', 'pw2', 'pw3', 'codes', 'job', 'title', 'image'].forEach((id) => { $(id).value = ''; });
+    userImage = null; lastProof = null;
+    $('sheet').replaceChildren(); $('codes-text').textContent = ''; $('dec-out').replaceChildren();
+    $('preview-wrap').classList.remove('show');
+    msg('enc-msg', '', ''); msg('dec-msg', '', '');
+  }
+  $('btn-clear').addEventListener('click', clearAll);
+  $('btn-clear2').addEventListener('click', clearAll);
+}());
+
+</script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.venv/
+# never commit generated proofs or seeds
+*.pdf
+seed*.txt
+mnemonic*.txt

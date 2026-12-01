@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "colorproof"
+version = "1.0.0"
+description = "Hide a BIP39 seed in plain sight, as the colour control strip of a printer's proof."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.9"
+dependencies = ["reportlab>=4.0", "Pillow>=10.0"]
+keywords = ["bip39", "seed", "mnemonic", "steganography", "backup", "offline"]
+
+[project.urls]
+Homepage = "https://github.com/freeouyo/ColorProof"
+
+[project.scripts]
+colorproof = "colorproof.cli:main"
+
+[tool.setuptools]
+package-dir = { "" = "python" }
+packages = ["colorproof"]
+
+[tool.setuptools.package-data]
+colorproof = ["data/english.txt"]
