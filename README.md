@@ -173,6 +173,8 @@ python3 tools/build_html.py                   # rebuild colorproof.html from web
 python3 tools/make_vectors.py --check         # vectors.json must never change in format v1
 ```
 
+Releases: bump the version in `pyproject.toml`, `python/colorproof/__init__.py` and `web/core.js`, add a `CHANGELOG.md` entry, then run **Actions → release → Run workflow** with the version number. The workflow runs the tests, builds the assets (page, SHA-256, recovery kit) and publishes the tag and release.
+
 ```
 web/                  sources of the offline page (core.js, app.js, style.css, template.html)
 colorproof.html       built standalone page (do not edit by hand)

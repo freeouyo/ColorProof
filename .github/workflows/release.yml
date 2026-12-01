@@ -1,0 +1,51 @@
+name: release
+# Run manually: Actions > release > Run workflow > version (e.g. 1.1.0)
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release (must match pyproject.toml and CHANGELOG.md), e.g. 1.1.0"
+        required: true
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Check version
+        run: |
+          V="${{ inputs.version }}"
+          grep -q "^version = \"$V\"" pyproject.toml || { echo "pyproject.toml is not $V"; exit 1; }
+          grep -q "^## $V " CHANGELOG.md || { echo "CHANGELOG.md has no $V entry"; exit 1; }
+          if git ls-remote --exit-code --tags origin "v$V" >/dev/null; then echo "tag v$V already exists"; exit 1; fi
+      - name: Tests
+        run: |
+          pip install -r requirements.txt pytest mnemonic
+          python -m pytest -q tests
+          node --test tests/js/test_core.mjs
+          python tools/make_vectors.py --check
+          python tools/build_html.py
+          git diff --exit-code colorproof.html colorproof.html.sha256
+      - name: Build assets
+        run: |
+          V="${{ inputs.version }}"
+          K="colorproof-recovery-kit-v$V"
+          mkdir -p dist/$K
+          cp recovery/colorproof_recover.py recovery/english.txt SPEC.md vectors.json LICENSE dist/$K/
+          (cd dist && zip -qr $K.zip $K && rm -r $K)
+          cp colorproof.html colorproof.html.sha256 dist/
+          (cd dist && sha256sum colorproof.html $K.zip > SHA256SUMS && cat SHA256SUMS)
+          awk -v v="## $V " 'index($0,v)==1{f=1;next} /^## /{f=0} f' CHANGELOG.md > dist/notes.md
+          printf '\n### Assets\n- `colorproof.html`: standalone offline page (check it with `colorproof.html.sha256`)\n- `%s.zip`: stdlib-only recovery script, BIP39 wordlist, SPEC, test vectors, license\n- `SHA256SUMS`\n\nFormat v1 (frozen). Never type a real seed into the online demo.\n' "$K" >> dist/notes.md
+      - name: Create tag and release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="${{ inputs.version }}"
+          gh release create "v$V" --target "$GITHUB_SHA" --title "ColorProof v$V" --notes-file dist/notes.md \
+            dist/colorproof.html dist/colorproof.html.sha256 dist/colorproof-recovery-kit-v$V.zip dist/SHA256SUMS
