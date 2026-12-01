@@ -51,7 +51,7 @@ Also based on [BIP-0039](https://github.com/bitcoin/bips/blob/master/bip-0039.me
 
 Try it first with random test seeds on the [live demo](https://freeouyo.github.io/ColorProof/), then for real use:
 
-1. Download [`colorproof.html`](colorproof.html) and [`colorproof.html.sha256`](colorproof.html.sha256) (or the files attached to a release).
+1. Download `colorproof.html` and `colorproof.html.sha256` from the [latest release](https://github.com/freeouyo/ColorProof/releases/latest) (or from this repository).
 2. Check the hash: `sha256sum -c colorproof.html.sha256`
 3. Copy it to an **offline** computer and open it in a browser.
 4. **Seed → Proof**: enter the mnemonic and (recommended) a password, then *Print / Save as PDF* (A4, 100 %, no headers/footers).
@@ -68,7 +68,7 @@ colorproof encode -o proof.pdf --title "Lake Annecy — print 30x40" [--image ph
 colorproof decode                  # paste the values, empty line to finish
 ```
 
-`encode` asks for the mnemonic and the password with hidden prompts. Useful options: `--decoys N`, `--no-parity`, `--no-references`, `--show-codes` (also print the values in the terminal), `--mnemonic-file`. `decode --input values.txt --job 3F9A-21C7` reads the values from a file. The PDF uses real CMYK fills, so a print shop would see a normal proof.
+`encode` asks for the mnemonic and the password with hidden prompts. Useful options: `--decoys N`, `--no-parity`, `--no-references`, `--show-codes` (also print the values in the terminal), `--mnemonic-file`. `decode --input values.txt --job 3F9A-21C7` reads the values from a file. There is deliberately no option to choose the Job ID when encoding (see [Cryptographic limits](#cryptographic-limits)). The PDF uses real CMYK fills, so a print shop would see a normal proof.
 
 Both tools implement the same format and are cross-tested: a proof made with one decodes with the other.
 
@@ -91,17 +91,75 @@ The full format, including how to decode **by hand with a calculator**, is in [S
 
 **What it protects against**
 - A casual burglar or visitor: a colour proof is not something people look at twice.
-- Losing order or one patch: order is irrelevant and one patch can be rebuilt.
+- Losing the order of the patches, or one patch.
 - With a password: a finder who *does* know ColorProof only gets a **valid decoy wallet**. Keep a small amount on it, so if it is emptied you know the proof was found.
 
 **What it does not protect against**
 - **No password = no secret.** The scheme is public, so the strip can be decoded by anyone who recognises it, including by OCR and automated scanning. Real data patches always have K ≤ 15, which a knowledgeable attacker can use to filter out decoys.
-- **A weak password.** scrypt (N=2¹⁷, r=8, p=1, about 1 s per guess on a laptop) slows brute force but cannot save a short or common password. Use a long passphrase.
-- **A compromised computer.** Typing a seed into any device exposes it to that device. Use an offline machine, ideally a live system you wipe afterwards.
-- **Photos and cloud sync.** A picture of the proof on a synced phone is a copy of your backup.
-- **Losing the Job ID** (with a password): it is the salt; keep it legible on the proof.
+- **A weak password.** scrypt (N=2¹⁷, r=8, p=1, 128 MiB, about 1 s per guess on a laptop) slows brute force but cannot save a short or common password. Use a long passphrase.
+- **A compromised computer.** Typing a seed into any device exposes it to that device.
+- **The loss or destruction of the sheet.** Keep two copies in two places.
+- **Losing the password or the Job ID** (with a password): the seed is then gone for good.
 
-**Good practice:** test a full restore from the paper (on the offline computer) before relying on it. You can stack ColorProof on top of a standard [BIP39 passphrase](https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki#from-mnemonic-to-seed) or use it for one share of a Seed XOR / SLIP-39 split.
+---
+
+## Cryptographic limits
+
+These are design trade-offs, stated plainly so you can decide if they fit your use.
+
+| Mechanism | What it does | What it does **not** do |
+|---|---|---|
+| BIP39 checksum | Rejects most transcription errors (4 bits for 12 words, 8 bits for 24) | Prove that it is *your* wallet |
+| Parity patch | Rebuilds **one** missing patch, or fixes **one** wrong patch (possibly with a few candidates for 12 words) | Handle two problems at once; nothing at all if the parity patch itself is lost |
+| scrypt + XOR | Confidentiality, as strong as the password | Authentication or integrity (see below) |
+
+- **No authentication, on purpose.** Any password, including a wrong one, gives a *valid* BIP39 mnemonic. This is what makes the decoy wallet possible, and adding a password check (MAC) would hand an attacker a way to test guesses offline. The flip side: **if the restored wallet is empty, first suspect a typo in the password or the Job ID.** Both tools remind you of this when decoding.
+- **Malleability.** The XOR layer does not detect a modified proof. Someone who can alter your sheet can make it decode to another valid mnemonic. Keep the proof where it cannot be swapped without you noticing, and check the restored wallet.
+- **Never reuse a Job ID with the same password.** The key stream depends only on (password, Job ID). Two different seeds encrypted with the same pair leak the XOR of the two seeds. Job IDs are random (32 bits) and cannot be chosen from the CLI or the page; the option only exists in the library for tests.
+- **32-bit Job ID.** It is a salt and a per-proof nonce. Collisions only matter for the same person reusing the same password on tens of thousands of proofs. A 64-bit Job ID is planned for format v2.
+- **Manual decoding** works without a password (calculator only). With a password, scrypt is required; the [recovery kit](#recovery-without-this-repository) does it with the Python standard library.
+
+---
+
+## Operational security: printing and storage
+
+The weakest point is usually not the cryptography but the computer and the printer used to make the sheet.
+
+**Producing the PDF**
+- Use an offline computer, ideally a live system (Tails, a Linux live USB) that you shut down afterwards.
+- Browsers save "Print to PDF" files in *Downloads* by default. Save to RAM instead (`/dev/shm` on Linux), or delete the file securely right after printing.
+- Make sure no folder is synced to a cloud (OneDrive, iCloud Desktop/Documents, Dropbox, Google Drive) and that no backup tool is running.
+
+**Printing**
+- Use a printer connected by **USB**, not a cloud, Wi-Fi Direct or "print anywhere" service.
+- Office and multifunction printers often keep jobs in memory or on an internal disk ("job retention", "stored jobs"). Avoid them, or clear their storage.
+- Print queues can keep spool files: `/var/spool/cups` (Linux/macOS), `%SystemRoot%\System32\spool\PRINTERS` (Windows). Check they are empty.
+- Never use a print shop, a library or a work printer.
+
+**Storing**
+- Laser toner lasts much longer than inkjet ink. Keep the sheet in a sleeve, away from light and moisture.
+- Colours do not matter: a faded print or a black and white photocopy still works as long as the **values** are readable.
+- Keep **two copies** in two places, and write down how to recover it for your heirs (without the password).
+- Do not photograph the proof with a phone that syncs photos to a cloud.
+- When you replace a proof, destroy the old one (cross-cut shredder).
+
+**Testing**
+- Restore from the **paper**, on the offline computer, before you rely on the backup. Check that the first receive address matches your wallet.
+
+---
+
+## Recovery without this repository
+
+ColorProof must stay usable if this repository, its author or GitHub disappear.
+
+- [`SPEC.md`](SPEC.md) describes format v1 completely, including a worked example and the full listing of the recovery script. Print it and keep it with your instructions.
+- [`recovery/`](recovery) is a self-contained kit: `colorproof_recover.py` (about 100 lines, Python standard library only) and `english.txt` (official BIP39 wordlist).
+  ```bash
+  python3 recovery/colorproof_recover.py values.txt 3F9A-21C7   # Job ID only needed with a password
+  ```
+- [`vectors.json`](vectors.json) contains frozen public test vectors (12/24 words, with and without passwords, Unicode passwords, a missing patch). Any re-implementation can check itself against them.
+- Each [release](https://github.com/freeouyo/ColorProof/releases) ships `colorproof.html`, its SHA-256 and the recovery kit.
+- **Format v1 is frozen**: future versions will keep decoding v1 proofs.
 
 ---
 
@@ -109,19 +167,23 @@ The full format, including how to decode **by hand with a calculator**, is in [S
 
 ```bash
 pip install -r requirements.txt pytest mnemonic
-python3 -m pytest tests                       # Python + Python↔JS cross tests (needs node)
+python3 -m pytest tests                       # Python, vectors, minimal decoder, Python↔JS cross tests (needs node)
 node --test tests/js/test_core.mjs            # JS core: SHA-256, PBKDF2, scrypt RFC vectors, roundtrips
 python3 tools/build_html.py                   # rebuild colorproof.html from web/
+python3 tools/make_vectors.py --check         # vectors.json must never change in format v1
 ```
 
 ```
-web/                 sources of the offline page (core.js, app.js, style.css, template.html)
-colorproof.html      built standalone page (do not edit by hand)
-python/colorproof/   Python package: bip39, codec, PDF renderer, CLI
-tools/build_html.py  builder (inlines everything, rejects any network reference)
-SPEC.md              format v1 and manual decoding
+web/                  sources of the offline page (core.js, app.js, style.css, template.html)
+colorproof.html       built standalone page (do not edit by hand)
+python/colorproof/    Python package: bip39, codec, PDF renderer, CLI
+recovery/             standalone recovery kit (stdlib-only decoder + wordlist)
+vectors.json          frozen test vectors for format v1
+tools/                build_html.py, make_vectors.py
+SPEC.md               format v1 and manual decoding
+CHANGELOG.md          release notes
 ```
 
 ## License
 
-[MIT](LICENSE). Use at your own risk: this is a personal project with no audit. Test your backup before you trust it.
+[MIT](LICENSE). Use at your own risk: this is a personal project with no independent audit. Test your backup before you trust it.
