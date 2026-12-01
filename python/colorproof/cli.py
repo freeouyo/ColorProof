@@ -47,7 +47,7 @@ def cmd_encode(a: argparse.Namespace) -> None:
     password = "" if a.no_password else _ask_password(confirm=True)
 
     print("Deriving key and checking..." if password else "Checking...", file=sys.stderr)
-    proof = codec.encode(mnemonic, password=password, job_id=a.job, decoys=a.decoys,
+    proof = codec.encode(mnemonic, password=password, decoys=a.decoys,
                          parity=not a.no_parity, references=not a.no_references)
 
     from .render_pdf import render  # imported late: reportlab/Pillow only needed here
@@ -100,6 +100,9 @@ def cmd_decode(a: argparse.Namespace) -> None:
         print(r.mnemonic)
     if password:
         print("(password layer removed)", file=sys.stderr)
+    print("\nIf the restored wallet is empty, first suspect a typo in the password or the Job ID:\n"
+          "a wrong password also gives a valid mnemonic (by design, see README > Cryptographic limits).",
+          file=sys.stderr)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -115,7 +118,6 @@ def main(argv: list[str] | None = None) -> None:
     e.add_argument("--no-parity", action="store_true", help="do not add the parity patch")
     e.add_argument("--no-references", action="store_true", help="do not add K100/K50/... reference patches")
     e.add_argument("--no-password", action="store_true", help="skip the password prompt")
-    e.add_argument("--job", help="force a Job ID (8 hex chars); random by default")
     e.add_argument("--mnemonic-file", help="read the mnemonic from a file instead of a hidden prompt")
     e.add_argument("--show-codes", action="store_true", help="also print the patch values to the terminal")
     e.set_defaults(func=cmd_encode)

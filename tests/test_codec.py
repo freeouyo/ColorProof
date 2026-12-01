@@ -183,3 +183,48 @@ def test_python_encode_js_decode(n_words):
     proof = codec.encode(m, password=PW)
     out = node({"op": "decode", "text": " ".join(labels(proof)), "password": PW, "job": proof.job_id})
     assert out["mnemonics"] == [m]
+
+
+# ------------------------------------------------------------------ robustness (v1.1)
+def test_duplicated_patches_are_harmless():
+    m = rand_mnemonic(24)
+    lab = labels(codec.encode(m))
+    assert [r.mnemonic for r in codec.decode(" ".join(lab + lab[:5]))] == [m]
+
+
+@pytest.mark.parametrize("n_words", [12, 24])
+def test_contradictory_values_resolved_by_parity(n_words):
+    m = rand_mnemonic(n_words)
+    proof = codec.encode(m, decoys=0, references=False)
+    data = [p for p in proof.patches if p.kind == "data"]
+    c, mm, y, k = data[2].cmyk
+    intruder = codec.cmyk_label((c, mm, (y + 37) % 101, k))  # same position, other value
+    res = codec.decode(" ".join(labels(proof) + [intruder]))
+    assert [r.mnemonic for r in res] == [m] and res[0].parity == "ok"
+
+
+@pytest.mark.parametrize("n_words", [12, 24])
+def test_without_parity_patch(n_words):
+    m = rand_mnemonic(n_words)
+    proof = codec.encode(m, parity=False)
+    assert not [p for p in proof.patches if p.kind == "parity"]
+    res = codec.decode(" ".join(labels(proof)))
+    assert [r.mnemonic for r in res] == [m] and res[0].parity == "absent"
+    data = [p for p in proof.patches if p.kind == "data"]
+    assert codec.decode(" ".join(p.label for p in proof.patches if p is not data[0])) == []
+
+
+def test_invalid_and_garbage_input():
+    assert codec.decode("") == []
+    assert codec.decode("hello world #GGGGGG C1 M2") == []
+    with pytest.raises(codec.ColorProofError):
+        codec.parse_codes("C101 M0 Y0 K0")
+    m = rand_mnemonic(12)
+    lab = labels(codec.encode(m, parity=False, decoys=0, references=False))
+    assert codec.decode(" ".join(lab[:-1])) == []  # one data patch missing, no parity: explicit failure
+
+
+def test_cli_has_no_job_option_for_encode():
+    from colorproof import cli
+    with pytest.raises(SystemExit):
+        cli.main(["encode", "--job", "00000000", "--no-password"])

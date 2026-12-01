@@ -479,6 +479,7 @@ const COLORPROOF_WORDLIST = ["abandon","ability","able","about","above","absent"
     return [c, m, y].map((v) => Math.round(255 * (1 - v / 100) * (1 - k / 100)));
   }
 
+  // opts.jobId is for tests only: reusing a Job ID with the same password reuses the XOR mask.
   function encode(mnemonic, opts = {}) {
     const password = opts.password || '';
     const decoys = opts.decoys === undefined ? 6 : opts.decoys;
@@ -563,6 +564,8 @@ const COLORPROOF_WORDLIST = ["abandon","ability","able","about","above","absent"
     return out;
   }
 
+  const RANK = { ok: 0, absent: 0, recovered: 1, corrected: 2, mismatch: 3 };
+
   function decode(textOrCodes, opts = {}) {
     const codes = typeof textOrCodes === 'string' ? parseCodes(textOrCodes) : textOrCodes.slice();
     const password = opts.password || '';
@@ -574,7 +577,9 @@ const COLORPROOF_WORDLIST = ["abandon","ability","able","about","above","absent"
         if (!words || !isValid(words)) continue;
         const finalWords = password ? applyPassword(words, password, opts.jobId) : words;
         const key = finalWords.join(' ');
-        if (!found.has(key)) found.set(key, { words: finalWords, printedWords: words, parity: status, note, mnemonic: key });
+        if (!found.has(key) || RANK[status] < RANK[found.get(key).parity]) {
+          found.set(key, { words: finalWords, printedWords: words, parity: status, note, mnemonic: key });
+        }
       }
     }
     const results = [...found.values()];
@@ -587,7 +592,7 @@ const COLORPROOF_WORDLIST = ["abandon","ability","able","about","above","absent"
   }
 
   return {
-    VERSION: '1.0.0', ColorProofError,
+    VERSION: '1.1.0', ColorProofError,
     sha256, hmacSha256, pbkdf2Sha256, scrypt, toHex, utf8,
     normalizeWords, mnemonicToEntropy, entropyToMnemonic, isValid, generateMnemonic,
     newJobId, normalizeJobId, formatJobId, deriveKey, applyPassword,
@@ -789,6 +794,9 @@ const COLORPROOF_WORDLIST = ["abandon","ability","able","about","above","absent"
         const box = el('div', 'result', null, r.mnemonic);
         if (r.note) box.appendChild(el('span', 'note', null, r.note));
         $('dec-out').appendChild(box);
+      }
+      if (pw) {
+        $('dec-out').appendChild(el('p', 'hint', null, 'If the restored wallet is empty, first suspect a typo in the password or the Job ID: a wrong password also gives a valid mnemonic (decoy behaviour, by design).'));
       }
     } catch (e) {
       msg('dec-msg', e.message || String(e), 'err');

@@ -190,6 +190,9 @@
         if (r.note) box.appendChild(el('span', 'note', null, r.note));
         $('dec-out').appendChild(box);
       }
+      if (pw) {
+        $('dec-out').appendChild(el('p', 'hint', null, 'If the restored wallet is empty, first suspect a typo in the password or the Job ID: a wrong password also gives a valid mnemonic (decoy behaviour, by design).'));
+      }
     } catch (e) {
       msg('dec-msg', e.message || String(e), 'err');
     } finally { $('btn-decode').disabled = false; }

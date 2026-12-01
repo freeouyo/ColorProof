@@ -149,6 +149,9 @@ class Proof:
 
 def encode(mnemonic: str, password: str = "", job_id: str | None = None,
            decoys: int = 6, parity: bool = True, references: bool = True) -> Proof:
+    """Build a proof. `job_id` is for tests only: leave it to None in real use.
+    Reusing a Job ID with the same password on two different seeds reuses the XOR mask
+    and leaks the XOR of the two seeds."""
     words = bip39.normalize_words(mnemonic)
     bip39.mnemonic_to_entropy(words)  # validates length + checksum
     job = normalize_job_id(job_id) if job_id else new_job_id()
@@ -249,6 +252,9 @@ def _candidates(codes: list[int], n_words: int) -> list[tuple[list[int], str, st
     return out
 
 
+_RANK = {"ok": 0, "absent": 0, "recovered": 1, "corrected": 2, "mismatch": 3}
+
+
 def decode(text_or_codes, password: str = "", job_id: str | None = None) -> list[DecodeResult]:
     codes = parse_codes(text_or_codes) if isinstance(text_or_codes, str) else list(text_or_codes)
     if password and not job_id:
@@ -261,7 +267,7 @@ def decode(text_or_codes, password: str = "", job_id: str | None = None) -> list
                 continue
             final = apply_password(words, password, job_id) if password else words
             key = " ".join(final)
-            if key not in found:
+            if key not in found or _RANK[status] < _RANK[found[key].parity]:
                 found[key] = DecodeResult(final, words, status, note)
     results = list(found.values())
     # A clean reading wins over guesses built on the parity patch.

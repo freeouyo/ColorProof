@@ -14,6 +14,7 @@ jobs:
       - run: pip install -r requirements.txt pytest mnemonic
       - run: python -m pytest -q tests
       - run: node --test tests/js/test_core.mjs
+      - run: python tools/make_vectors.py --check
       - name: colorproof.html is up to date
         run: |
           python tools/build_html.py

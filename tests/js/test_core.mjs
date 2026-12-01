@@ -44,3 +44,15 @@ test('encode/decode with decoys, shuffling, password and a lost patch', () => {
     assert.ok(C.isValid(decoy[0].words));
   }
 });
+
+test('contradictory value for one position is resolved by parity', () => {
+  const m = C.generateMnemonic(24);
+  const p = C.encode(m, { decoys: 0, references: false });
+  const d = p.patches.find((x) => x.kind === 'data');
+  const [c, mm, y, k] = d.cmyk;
+  const text = p.patches.map((x) => x.label).join(' ') + ` C${c} M${mm} Y${(y + 37) % 101} K${k}`;
+  const r = C.decode(text);
+  assert.equal(r.length, 1);
+  assert.equal(r[0].mnemonic, m);
+  assert.equal(r[0].parity, 'ok');
+});

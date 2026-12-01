@@ -265,6 +265,7 @@
     return [c, m, y].map((v) => Math.round(255 * (1 - v / 100) * (1 - k / 100)));
   }
 
+  // opts.jobId is for tests only: reusing a Job ID with the same password reuses the XOR mask.
   function encode(mnemonic, opts = {}) {
     const password = opts.password || '';
     const decoys = opts.decoys === undefined ? 6 : opts.decoys;
@@ -349,6 +350,8 @@
     return out;
   }
 
+  const RANK = { ok: 0, absent: 0, recovered: 1, corrected: 2, mismatch: 3 };
+
   function decode(textOrCodes, opts = {}) {
     const codes = typeof textOrCodes === 'string' ? parseCodes(textOrCodes) : textOrCodes.slice();
     const password = opts.password || '';
@@ -360,7 +363,9 @@
         if (!words || !isValid(words)) continue;
         const finalWords = password ? applyPassword(words, password, opts.jobId) : words;
         const key = finalWords.join(' ');
-        if (!found.has(key)) found.set(key, { words: finalWords, printedWords: words, parity: status, note, mnemonic: key });
+        if (!found.has(key) || RANK[status] < RANK[found.get(key).parity]) {
+          found.set(key, { words: finalWords, printedWords: words, parity: status, note, mnemonic: key });
+        }
       }
     }
     const results = [...found.values()];
@@ -373,7 +378,7 @@
   }
 
   return {
-    VERSION: '1.0.0', ColorProofError,
+    VERSION: '1.1.0', ColorProofError,
     sha256, hmacSha256, pbkdf2Sha256, scrypt, toHex, utf8,
     normalizeWords, mnemonicToEntropy, entropyToMnemonic, isValid, generateMnemonic,
     newJobId, normalizeJobId, formatJobId, deriveKey, applyPassword,
