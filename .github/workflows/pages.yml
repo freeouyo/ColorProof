@@ -1,0 +1,38 @@
+name: pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Rebuild and check colorproof.html is the committed one
+        run: |
+          python tools/build_html.py
+          git diff --exit-code colorproof.html colorproof.html.sha256
+      - name: Assemble site
+        run: |
+          mkdir _site
+          cp colorproof.html _site/index.html
+          cp colorproof.html colorproof.html.sha256 _site/
+          cp -r docs _site/docs
+          touch _site/.nojekyll
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: _site }
+      - id: deployment
+        uses: actions/deploy-pages@v4

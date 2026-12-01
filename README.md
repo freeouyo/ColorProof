@@ -2,6 +2,8 @@
 
 **Hide a BIP39 seed in plain sight, as the colour control strip of a printer's proof.**
 
+**Live demo:** https://freeouyo.github.io/ColorProof/ (for testing only: never type a real seed in a page served from the internet)
+
 <p align="center"><img src="docs/sample-proof.png" width="520" alt="Sample ColorProof sheet"></p>
 
 A colour proof with a control strip is a dull, common object: it lives in a binder, a drawer or on a workshop wall and nobody reads the numbers under the patches. ColorProof writes your seed **into those numbers**.
@@ -44,6 +46,8 @@ Also based on [BIP-0039](https://github.com/bitcoin/bips/blob/master/bip-0039.me
 ## Quick start
 
 ### 1. Offline HTML page (portable, no install)
+
+Try it first with random test seeds on the [live demo](https://freeouyo.github.io/ColorProof/), then for real use:
 
 1. Download [`colorproof.html`](colorproof.html) and [`colorproof.html.sha256`](colorproof.html.sha256) (or the files attached to a release).
 2. Check the hash: `sha256sum -c colorproof.html.sha256`

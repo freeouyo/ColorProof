@@ -7,6 +7,7 @@
   let lastProof = null;
 
   $('ver').textContent = CP.VERSION;
+  if (location.protocol !== 'file:') $('online-warning').hidden = false;
 
   // -------------------------------------------------------------- network indicator (passive)
   function netStatus() {

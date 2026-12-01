@@ -18,6 +18,8 @@ header .sub { color: var(--muted); font-size: 13px; }
 #netstatus { margin-left: auto; font-size: 13px; padding: 4px 10px; border-radius: 12px; }
 #netstatus.online { background: #fde7e5; color: var(--warn); }
 #netstatus.offline { background: #e3f4e8; color: var(--ok); }
+#online-warning { background: var(--warn); color: #fff; padding: 10px 24px; font-size: 14px; text-align: center; }
+#online-warning code { background: rgba(255,255,255,.2); color: #fff; }
 main { max-width: 980px; margin: 0 auto; padding: 20px 24px 60px; }
 nav.tabs { display: flex; gap: 4px; border-bottom: 2px solid var(--accent); }
 nav.tabs button { border: 0; background: #e6e8ee; padding: 9px 18px; font-size: 14px; cursor: pointer; border-radius: 6px 6px 0 0; color: var(--ink); }
@@ -69,7 +71,7 @@ code { background: #eef0f4; padding: 1px 5px; border-radius: 4px; font-size: 13p
 @page { size: A4; margin: 0; }
 @media print {
   body { background: #fff; }
-  header, nav, section.tab, #preview-wrap > :not(#preview-scroll) { display: none !important; }
+  header, nav, section.tab, #online-warning, #preview-wrap > :not(#preview-scroll) { display: none !important; }
   main { padding: 0; max-width: none; }
   #preview-wrap { display: block !important; margin: 0; }
   #preview-scroll { padding: 0; background: none; overflow: visible; }
@@ -84,6 +86,11 @@ code { background: #eef0f4; padding: 1px 5px; border-radius: 4px; font-size: 13p
   <div class="sub">Hide a BIP39 seed in the control strip of a colour proof · v<span id="ver"></span> · format v1</div>
   <div id="netstatus"></div>
 </header>
+
+<div id="online-warning" hidden>
+  <b>Live demo.</b> This page is served from the internet: <b>never enter a real seed here.</b>
+  For real use, download <code>colorproof.html</code>, check its SHA-256 and open it on an offline computer.
+</div>
 
 <main>
   <nav class="tabs">
@@ -600,6 +607,7 @@ const COLORPROOF_WORDLIST = ["abandon","ability","able","about","above","absent"
   let lastProof = null;
 
   $('ver').textContent = CP.VERSION;
+  if (location.protocol !== 'file:') $('online-warning').hidden = false;
 
   // -------------------------------------------------------------- network indicator (passive)
   function netStatus() {
