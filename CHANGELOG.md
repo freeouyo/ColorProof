@@ -21,6 +21,7 @@ Format v1 is unchanged: proofs made with any release decode with any other.
   layouts stay on the paper, Python and JavaScript templates produce identical pages.
 - `SPEC.md` section 9: where the values and the Job ID are on each layout.
 - `tools/make_samples.py`: README sample images.
+- README banner (illustration only: the printed sheet never carries the project name or logo).
 
 ### Changed
 - The rendering is separated from the engine. `templates.py` / `templates.js` (mirrored and cross-tested)

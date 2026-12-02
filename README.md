@@ -1,5 +1,7 @@
 # ColorProof
 
+<p align="center"><img src="docs/banner.jpg" alt="ColorProof — crypto backup hidden in plain sight"></p>
+
 [![tests](https://github.com/freeouyo/ColorProof/actions/workflows/tests.yml/badge.svg)](https://github.com/freeouyo/ColorProof/actions/workflows/tests.yml) [![pages](https://github.com/freeouyo/ColorProof/actions/workflows/pages.yml/badge.svg)](https://freeouyo.github.io/ColorProof/)
 
 **Hide a BIP39 seed in plain sight, as the colour control strip of a printer's proof.**
