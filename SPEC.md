@@ -90,6 +90,25 @@ The password layer needs scrypt, so with a password, step 7 requires the tool (H
 - There is no authentication: any password gives a valid mnemonic (decoy behaviour). A wrong password is only detected by an empty wallet.
 - The key stream depends only on (password, Job ID): never encrypt two seeds with the same pair.
 
+## 9. Printed layouts (informative, not part of the format)
+
+The format only defines the **labels**. The sheet around them is decoration and may change between
+releases without affecting decoding. Since v1.2 there are three layouts, in A4 or US Letter:
+
+| Layout | Values | Job ID |
+|---|---|---|
+| Colour proof | under each control strip patch, on two lines: `C.. M..` then `Y.. K..` | top line, after `Job` |
+| Print usage report | *Ink coverage (%)* column, one row per job: `C.. M.. Y.. K..` | header, `Report ID` |
+| Printer diagnostic page | under each patch of the patch grid, on two lines | header, `Page ID` |
+
+Rules that hold for every layout:
+
+- **The Job ID is the only group of 4 + 4 hexadecimal characters joined by a hyphen** (`XXXX-XXXX`) on the page.
+- Each value is printed in black on white, as `C`, `M`, `Y`, `K` followed by an integer from 0 to 100.
+  Read the four numbers of one patch (or one row) together; the order of patches and rows does not matter.
+- Every other number on the page (dates, times, job numbers, page counts, grey ramp steps, supply levels)
+  is decoration and is never written with the `C`/`M`/`Y`/`K` letters.
+
 ## Appendix A — Wordlist
 
 The official BIP-0039 English wordlist (2048 words, `abandon` … `zoo`), file SHA-256

@@ -378,7 +378,7 @@
   }
 
   return {
-    VERSION: '1.1.0', ColorProofError,
+    VERSION: '1.2.0', ColorProofError,
     sha256, hmacSha256, pbkdf2Sha256, scrypt, toHex, utf8,
     normalizeWords, mnemonicToEntropy, entropyToMnemonic, isValid, generateMnemonic,
     newJobId, normalizeJobId, formatJobId, deriveKey, applyPassword,

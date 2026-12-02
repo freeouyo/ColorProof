@@ -1,5 +1,6 @@
 :root { --ink: #1d2230; --muted: #5d6475; --line: #d9dce3; --bg: #f4f5f7; --accent: #2b5fd9; --warn: #b3261e; --ok: #1e7b3a; }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); }
 header { background: #fff; border-bottom: 1px solid var(--line); padding: 14px 24px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 header h1 { font-size: 20px; margin: 0; letter-spacing: .5px; }
@@ -18,7 +19,7 @@ section.tab { display: none; background: #fff; border: 1px solid var(--line); bo
 section.tab.active { display: block; }
 label { display: block; font-weight: 600; margin: 14px 0 6px; font-size: 14px; }
 .hint { color: var(--muted); font-size: 13px; font-weight: 400; }
-textarea, input[type=text], input[type=password], input[type=number] { width: 100%; padding: 9px 10px; border: 1px solid #c4c8d2; border-radius: 6px; font: 14px/1.4 ui-monospace, "SFMono-Regular", Consolas, monospace; background: #fff; }
+textarea, select, input[type=text], input[type=password], input[type=number] { width: 100%; padding: 9px 10px; border: 1px solid #c4c8d2; border-radius: 6px; font: 14px/1.4 ui-monospace, "SFMono-Regular", Consolas, monospace; background: #fff; }
 textarea { min-height: 78px; resize: vertical; }
 .row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .row3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; align-items: end; }
@@ -41,24 +42,13 @@ code { background: #eef0f4; padding: 1px 5px; border-radius: 4px; font-size: 13p
 #preview-wrap.show { display: block; }
 #preview-scroll { overflow: auto; background: #8a8f9c; padding: 20px; border-radius: 6px; }
 
-/* ---------------------------------------------------------------- proof sheet (A4) */
-.sheet { position: relative; width: 210mm; height: 297mm; background: #fff; margin: 0 auto; color: #000;
-  font-family: Helvetica, Arial, sans-serif; overflow: hidden; box-shadow: 0 2px 12px rgba(0,0,0,.35); }
-.sheet .trim { position: absolute; left: 14mm; top: 14mm; right: 14mm; bottom: 14mm; }
-.sheet .crop { position: absolute; background: #000; }
-.sheet .reg { position: absolute; width: 4.4mm; height: 4.4mm; }
-.sheet .slug { position: absolute; font-size: 6pt; white-space: pre; }
-.sheet .inner { position: absolute; left: 4mm; right: 4mm; top: 6mm; }
-.sheet h2 { font-size: 13pt; margin: 0 0 4mm; font-weight: 700; }
-.sheet canvas { display: block; width: 100%; aspect-ratio: 3 / 2; border: .25pt solid #777; }
-.sheet .strip-head { display: flex; justify-content: space-between; margin-top: 9mm; font-size: 6pt; }
-.sheet .strip-head b { font-size: 7pt; }
-.sheet .strip { display: grid; grid-template-columns: repeat(12, 1fr); column-gap: 1.4mm; row-gap: 3mm; margin-top: 2mm; }
-.sheet .patch { height: 10mm; border: .2pt solid #888; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-.sheet .lbl { font-size: 6.2pt; text-align: center; line-height: 1.25; margin-top: .8mm; }
-.sheet .approve { border: .25pt solid #777; margin-top: 8mm; padding: 3mm; font-size: 6.5pt; line-height: 2.2; }
+/* ---------------------------------------------------------------- printable sheet (size set from the page model) */
+.sheet { position: relative; width: 210mm; height: 297mm; background: #fff; margin: 0 auto; overflow: hidden;
+  box-shadow: 0 2px 12px rgba(0,0,0,.35); }
+.sheet svg { display: block; white-space: pre; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.sheet svg text { white-space: pre; }
 
-@page { size: A4; margin: 0; }
+@page { margin: 0; }
 @media print {
   body { background: #fff; }
   header, nav, section.tab, #online-warning, #preview-wrap > :not(#preview-scroll) { display: none !important; }

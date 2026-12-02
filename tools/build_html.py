@@ -27,6 +27,7 @@ def main() -> None:
         "/*__STYLE__*/": (WEB / "style.css").read_text(encoding="utf-8"),
         "/*__WORDLIST__*/": "const COLORPROOF_WORDLIST = " + json.dumps(words, separators=(",", ":")) + ";",
         "/*__CORE__*/": (WEB / "core.js").read_text(encoding="utf-8"),
+        "/*__TEMPLATES__*/": (WEB / "templates.js").read_text(encoding="utf-8"),
         "/*__APP__*/": (WEB / "app.js").read_text(encoding="utf-8"),
     }
     for marker, content in parts.items():

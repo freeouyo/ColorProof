@@ -11,7 +11,8 @@ jobs:
         with: { python-version: "3.12" }
       - uses: actions/setup-node@v4
         with: { node-version: "22" }
-      - run: pip install -r requirements.txt pytest mnemonic
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends tesseract-ocr
+      - run: pip install -r requirements.txt pytest mnemonic pypdf pypdfium2
       - run: python -m pytest -q tests
       - run: node --test tests/js/test_core.mjs
       - run: python tools/make_vectors.py --check

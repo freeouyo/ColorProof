@@ -1,8 +1,8 @@
 (function () {
   'use strict';
   const CP = ColorProofCore(COLORPROOF_WORDLIST);
+  const TPL = ColorProofTemplates;
   const $ = (id) => document.getElementById(id);
-  const PROFILES = ['ISO Coated v2 300% (ECI)', 'PSO Coated v3', 'FOGRA39L', 'ISO Uncoated'];
   let userImage = null;
   let lastProof = null;
 
@@ -75,7 +75,6 @@
     ctx.drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
   }
 
-  // -------------------------------------------------------------- sheet rendering
   function el(tag, cls, style, text) {
     const e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -84,58 +83,75 @@
     return e;
   }
 
-  function renderSheet(proof, title) {
+  // -------------------------------------------------------------- sheet rendering (page model -> SVG)
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  const PT = 25.4 / 72; // 1 point in mm
+  const FONT = {
+    sans: ['Helvetica, Arial, sans-serif', '400'], 'sans-bold': ['Helvetica, Arial, sans-serif', '700'],
+    mono: ['"Courier New", Courier, monospace', '400'], 'mono-bold': ['"Courier New", Courier, monospace', '700'],
+  };
+  const ANCHOR = { left: 'start', center: 'middle', right: 'end' };
+  // Approximate on-screen colour of a CMYK fraction tuple (what is printed are the values, not the colour)
+  const rgb = (cmyk) => (cmyk ? `rgb(${cmyk.slice(0, 3).map((v) => Math.round(255 * (1 - v) * (1 - cmyk[3]))).join(',')})` : 'none');
+
+  function svgEl(tag, attrs) {
+    const e = document.createElementNS(SVGNS, tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, typeof v === 'number' ? +v.toFixed(3) : v);
+    return e;
+  }
+
+  function artwork(w, h) {
+    const cv = document.createElement('canvas');
+    cv.width = 1800; cv.height = Math.max(1, Math.round(1800 * h / w));
+    const ctx = cv.getContext('2d');
+    if (userImage) drawCover(ctx, userImage, cv.width, cv.height); else drawLandscape(ctx, cv.width, cv.height);
+    return cv.toDataURL('image/jpeg', 0.9);
+  }
+
+  function setPageSize(page) {
+    let st = $('page-size-style');
+    if (!st) { st = document.createElement('style'); st.id = 'page-size-style'; document.head.appendChild(st); }
+    st.textContent = `@page { size: ${page.width}mm ${page.height}mm; margin: 0; }`;
+  }
+
+  function renderSheet(page) {
     const sheet = $('sheet');
     sheet.replaceChildren();
-    const T = 14, L = 6, G = 2; // trim (mm), crop mark length, gap
-    const marks = [];
-    for (const [x, y, dx, dy] of [[T, T, -1, -1], [210 - T, T, 1, -1], [T, 297 - T, -1, 1], [210 - T, 297 - T, 1, 1]]) {
-      const hx = dx < 0 ? x - G - L : x + G, vy = dy < 0 ? y - G - L : y + G;
-      marks.push({ left: hx + 'mm', top: (y - 0.05) + 'mm', width: L + 'mm', height: '0.1mm' });
-      marks.push({ left: (x - 0.05) + 'mm', top: vy + 'mm', width: '0.1mm', height: L + 'mm' });
+    sheet.style.width = page.width + 'mm';
+    sheet.style.height = page.height + 'mm';
+    const svg = svgEl('svg', { viewBox: `0 0 ${page.width} ${page.height}`, width: '100%', height: '100%' });
+    for (const it of page.items) {
+      let e;
+      if (it.t === 'rect') {
+        e = svgEl('rect', { x: it.x, y: it.y, width: it.w, height: it.h, fill: rgb(it.fill) });
+      } else if (it.t === 'circle') {
+        e = svgEl('circle', { cx: it.cx, cy: it.cy, r: it.r, fill: rgb(it.fill) });
+      } else if (it.t === 'line') {
+        e = svgEl('line', { x1: it.x1, y1: it.y1, x2: it.x2, y2: it.y2 });
+      } else if (it.t === 'text') {
+        const [family, weight] = FONT[it.font];
+        e = svgEl('text', { x: it.x, y: it.y, 'font-family': family, 'font-weight': weight,
+          'font-size': it.size * PT, 'text-anchor': ANCHOR[it.align], fill: rgb(it.fill) });
+        e.textContent = it.s;
+      } else if (it.t === 'image') {
+        e = svgEl('image', { x: it.x, y: it.y, width: it.w, height: it.h, preserveAspectRatio: 'none' });
+        e.setAttribute('href', artwork(it.w, it.h));
+      }
+      if (it.stroke && it.t !== 'text') { e.setAttribute('stroke', rgb(it.stroke)); e.setAttribute('stroke-width', +it.lw.toFixed(3)); }
+      svg.appendChild(e);
     }
-    marks.forEach((m) => sheet.appendChild(el('div', 'crop', m)));
-    const regSvg = '<svg viewBox="0 0 44 44" width="100%" height="100%"><circle cx="22" cy="22" r="13" fill="none" stroke="#000" stroke-width="1"/><path d="M0 22H44M22 0V44" stroke="#000" stroke-width="1"/></svg>';
-    for (const [x, y] of [[105, T - 9], [105, 297 - T + 9], [T - 6, 148.5], [210 - T + 6, 148.5]]) {
-      const r = el('div', 'reg', { left: (x - 2.2) + 'mm', top: (y - 2.2) + 'mm' });
-      r.innerHTML = regSvg; sheet.appendChild(r);
-    }
-    const now = new Date();
-    const stamp = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0') +
-      ' ' + String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
-    const profile = PROFILES[parseInt(proof.jobId, 16) % PROFILES.length];
-    sheet.appendChild(el('div', 'slug', { left: (T + 10) + 'mm', top: (T - 4.5) + 'mm' },
-      `COLOUR PROOF   ·   Job ${CP.formatJobId(proof.jobId)}   ·   ${profile}   ·   ${stamp}   ·   1/1`));
-    sheet.appendChild(el('div', 'slug', { right: (T + 10) + 'mm', top: (297 - T + 1.5) + 'mm' },
-      'Control strip CS-3   ·   Tolerance dE00 < 3.0   ·   Viewing D50'));
-
-    const trim = el('div', 'trim'); const inner = el('div', 'inner'); trim.appendChild(inner); sheet.appendChild(trim);
-    if (title) inner.appendChild(el('h2', null, null, title));
-    const cv = el('canvas'); cv.width = 1800; cv.height = 1200; inner.appendChild(cv);
-    const ctx = cv.getContext('2d');
-    if (userImage) drawCover(ctx, userImage, 1800, 1200); else drawLandscape(ctx, 1800, 1200);
-
-    const head = el('div', 'strip-head');
-    head.appendChild(el('b', null, null, 'CONTROL STRIP'));
-    head.appendChild(el('span', null, null, `${proof.patches.length} patches   ·   values in %`));
-    inner.appendChild(head);
-    const strip = el('div', 'strip');
-    for (const p of proof.patches) {
-      const cell = el('div');
-      const [r, g, b] = CP.cmykToRgb(p.cmyk);
-      cell.appendChild(el('div', 'patch', { background: `rgb(${r},${g},${b})` }));
-      const [c, m, y, k] = p.cmyk;
-      const lbl = el('div', 'lbl');
-      lbl.appendChild(document.createTextNode(`C${c} M${m}`)); lbl.appendChild(el('br'));
-      lbl.appendChild(document.createTextNode(`Y${y} K${k}`));
-      cell.appendChild(lbl); strip.appendChild(cell);
-    }
-    inner.appendChild(strip);
-    const ap = el('div', 'approve');
-    ap.appendChild(document.createTextNode('Approved for print   [  ] as is     [  ] with corrections')); ap.appendChild(el('br'));
-    ap.appendChild(document.createTextNode('Date: ____________      Signature: ______________________________'));
-    inner.appendChild(ap);
+    sheet.appendChild(svg);
+    setPageSize(page);
   }
+
+  // -------------------------------------------------------------- template options
+  function syncTemplateOptions() {
+    const t = $('template').value;
+    $('artwork-opts').hidden = t !== 'color-proof';
+    $('refs').checked = t !== 'usage-report';
+  }
+  $('template').addEventListener('change', syncTemplateOptions);
+  syncTemplateOptions();
 
   // -------------------------------------------------------------- actions
   $('gen12').addEventListener('click', () => { $('mnemonic').value = CP.generateMnemonic(12); });
@@ -151,10 +167,14 @@
     try {
       const proof = await defer(() => CP.encode($('mnemonic').value, {
         password: pw, decoys, parity: $('parity').checked, references: $('refs').checked }));
+      const template = $('template').value, paper = $('paper').value;
+      const page = TPL.build(proof, { template, paper, title: template === 'color-proof' ? $('title').value.trim() : '' });
       lastProof = proof;
-      renderSheet(proof, $('title').value.trim());
+      renderSheet(page);
+      $('print-hint-paper').textContent = TPL.PAPER_NAMES[paper];
       msg('enc-msg', '', '');
-      $('proof-info').textContent = `Proof ready · Job ID ${CP.formatJobId(proof.jobId)} · ${proof.nWords} words · ${proof.patches.length} patches` +
+      const where = { 'color-proof': 'top slug, "Job"', 'usage-report': 'header, "Report ID"', 'test-page': 'header, "Page ID"' }[template];
+      $('proof-info').textContent = `Proof ready · Job ID ${CP.formatJobId(proof.jobId)} (${where}) · ${proof.nWords} words · ${proof.patches.length} patches` +
         (proof.protected ? ' · password layer ON: without the password this proof opens a different, valid decoy wallet.' : ' · no password: obfuscation only.');
       $('codes-text').style.display = 'none';
       $('preview-wrap').classList.add('show');

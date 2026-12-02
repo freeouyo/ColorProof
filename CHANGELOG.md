@@ -2,6 +2,31 @@
 
 All versions use **format v1** (frozen). Every release decodes proofs made by earlier releases.
 
+## 1.2.0 — 2026-12-02 — Print templates
+
+Format v1 is unchanged: proofs made with any release decode with any other.
+
+### Added
+- Three print templates, in the HTML page (*Print template* selector) and the CLI (`encode --template`):
+  - `color-proof` (default): the existing colour proof with picture and control strip.
+  - `usage-report`: a printer *job accounting log*, one job per row; the values are the *Ink coverage (%)*
+    column and the decoys are the other jobs. No picture, designed for black and white.
+  - `test-page`: a printer *diagnostic page* with CMYK bars, grey ramp, line, grid and circle targets,
+    crosshairs and a patch grid carrying the values.
+- A4 and US Letter paper (`encode --paper a4|letter`, *Paper* selector). The browser print size follows.
+- Black and white photocopy restore test: every template and paper size is rendered, turned into a harsh
+  1-bit copy, read back by OCR (tesseract) and decoded. README procedure to do the same by hand.
+- Tests: discretion (no project, seed, mnemonic, backup or crypto word on the sheet or in the PDF metadata),
+  the Job ID is the only `XXXX-XXXX` group on every template, every value on the page is a patch value,
+  layouts stay on the paper, Python and JavaScript templates produce identical pages.
+- `SPEC.md` section 9: where the values and the Job ID are on each layout.
+- `tools/make_samples.py`: README sample images.
+
+### Changed
+- The rendering is separated from the engine. `templates.py` / `templates.js` (mirrored and cross-tested)
+  turn a proof into a page model; `render_pdf.py` draws it as a CMYK PDF and the HTML page as SVG.
+- `encode`: reference patches are off by default for the usage report (`--references` to force them).
+
 ## 1.1.0 — 2026-12-01 — Reliability & documentation
 
 ### Added

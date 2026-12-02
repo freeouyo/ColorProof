@@ -25,7 +25,8 @@ jobs:
           if git ls-remote --exit-code --tags origin "v$V" >/dev/null; then echo "tag v$V already exists"; exit 1; fi
       - name: Tests
         run: |
-          pip install -r requirements.txt pytest mnemonic
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends tesseract-ocr
+          pip install -r requirements.txt pytest mnemonic pypdf pypdfium2
           python -m pytest -q tests
           node --test tests/js/test_core.mjs
           python tools/make_vectors.py --check
