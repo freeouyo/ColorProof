@@ -56,3 +56,6 @@ test('contradictory value for one position is resolved by parity', () => {
   assert.equal(r[0].mnemonic, m);
   assert.equal(r[0].parity, 'ok');
 });
+
+// v1.2 print templates
+import './test_templates.mjs';

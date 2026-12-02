@@ -1,6 +1,7 @@
 """ColorProof command line.
 
-  colorproof encode -o proof.pdf [--image photo.jpg] [--title "..."]
+  colorproof encode -o proof.pdf [--template color-proof|usage-report|test-page] [--paper a4|letter]
+                    [--image photo.jpg] [--title "..."]
   colorproof decode [--input codes.txt] [--job 3F9A-21C7]
 """
 from __future__ import annotations
@@ -12,6 +13,11 @@ import sys
 
 from . import __version__, codec
 from .bip39 import BIP39Error
+from .templates import PAPERS, TEMPLATES, TemplateError
+
+TEMPLATE_LABELS = {"color-proof": "Colour proof", "usage-report": "Print usage report",
+                   "test-page": "Printer diagnostic page"}
+JOB_FIELD = {"color-proof": "Job", "usage-report": "Report ID", "test-page": "Page ID"}
 
 
 def _network_route_present() -> bool:
@@ -45,16 +51,20 @@ def cmd_encode(a: argparse.Namespace) -> None:
     else:
         mnemonic = getpass.getpass("BIP39 mnemonic (hidden input): ")
     password = "" if a.no_password else _ask_password(confirm=True)
+    if a.template != "color-proof" and (a.image or a.title):
+        print("Note: --image and --title are only used by the color-proof template.", file=sys.stderr)
+    # Reference patches (K100, C100 M100 Y100 K100, ...) look odd as ink coverage in a job log.
+    references = a.references if a.references is not None else a.template != "usage-report"
 
     print("Deriving key and checking..." if password else "Checking...", file=sys.stderr)
     proof = codec.encode(mnemonic, password=password, decoys=a.decoys,
-                         parity=not a.no_parity, references=not a.no_references)
+                         parity=not a.no_parity, references=references)
 
     from .render_pdf import render  # imported late: reportlab/Pillow only needed here
-    render(proof, a.output, image_path=a.image, title=a.title)
+    render(proof, a.output, image_path=a.image, title=a.title, template=a.template, paper=a.paper)
 
-    print(f"Proof written to {a.output}")
-    print(f"Job ID: {codec.format_job_id(proof.job_id)}   "
+    print(f"{TEMPLATE_LABELS[a.template]} written to {a.output} ({a.paper.upper() if a.paper == 'a4' else 'Letter'})")
+    print(f"Job ID: {codec.format_job_id(proof.job_id)}   printed as \"{JOB_FIELD[a.template]}\"   "
           f"({proof.n_words} words, {len(proof.patches)} patches"
           f"{', password layer ON' if proof.protected else ''})")
     if proof.protected:
@@ -112,11 +122,18 @@ def main(argv: list[str] | None = None) -> None:
 
     e = sub.add_parser("encode", help="create a colour proof PDF from a mnemonic")
     e.add_argument("-o", "--output", default="proof.pdf")
-    e.add_argument("--image", help="your own picture (otherwise a random landscape is generated)")
-    e.add_argument("--title", default="", help="title printed above the picture")
+    e.add_argument("--template", choices=TEMPLATES, default="color-proof",
+                   help="look of the sheet: color-proof (picture + control strip, default), usage-report "
+                        "(printer job log, no picture) or test-page (printer diagnostic page)")
+    e.add_argument("--paper", choices=list(PAPERS), default="a4", help="paper size (default a4)")
+    e.add_argument("--image", help="color-proof only: your own picture (otherwise a random landscape)")
+    e.add_argument("--title", default="", help="color-proof only: title printed above the picture")
     e.add_argument("--decoys", type=int, default=6, help="number of random decoy patches (default 6)")
     e.add_argument("--no-parity", action="store_true", help="do not add the parity patch")
-    e.add_argument("--no-references", action="store_true", help="do not add K100/K50/... reference patches")
+    e.add_argument("--references", dest="references", action="store_true", default=None,
+                   help="add the K100/K50/... reference patches (default, except for usage-report)")
+    e.add_argument("--no-references", dest="references", action="store_false",
+                   help="do not add the reference patches")
     e.add_argument("--no-password", action="store_true", help="skip the password prompt")
     e.add_argument("--mnemonic-file", help="read the mnemonic from a file instead of a hidden prompt")
     e.add_argument("--show-codes", action="store_true", help="also print the patch values to the terminal")
@@ -131,7 +148,7 @@ def main(argv: list[str] | None = None) -> None:
     a = p.parse_args(argv)
     try:
         a.func(a)
-    except (codec.ColorProofError, BIP39Error, OSError) as exc:
+    except (codec.ColorProofError, BIP39Error, TemplateError, OSError) as exc:
         sys.exit(f"Error: {exc}")
 
 
